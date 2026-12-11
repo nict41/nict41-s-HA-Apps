@@ -24,7 +24,7 @@ def gradle_properties():
     (GRADLE_HOME / "gradle.properties").write_text(
         f"org.gradle.jvmargs=-Xmx{HEAP_GB}g -XX:+UseParallelGC -Dfile.encoding=UTF-8\n"
         f"org.gradle.workers.max={WORKERS}\norg.gradle.parallel=true\norg.gradle.caching=true\n"
-        "org.gradle.daemon.idletimeout=600000\n", encoding="utf-8")
+        "org.gradle.daemon.idletimeout=1800000\n", encoding="utf-8")
 
 
 def _redact(data: bytes, env: dict) -> bytes:
