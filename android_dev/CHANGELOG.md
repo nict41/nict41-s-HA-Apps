@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.5
+
+- New `job_wait` tool: waits for a build to finish and returns straight away when it does (up to 290 s per call), so agents no longer guess how long to wait between `job_status` checks.
+- The Gradle daemon now stays warm for 30 minutes between builds (was 10), so builds started a little apart skip the daemon start-up.
+
 ## 0.2.4
 
 - New `adb_pull` tool: copies a file off the device into `/share/android_dev/pulls`. With `package` it reads a debuggable app's private files through run-as (e.g. `files/debug.log`), so test logs and app data no longer need a shell workaround.

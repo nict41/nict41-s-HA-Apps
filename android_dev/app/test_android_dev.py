@@ -375,3 +375,21 @@ def test_adb_pull_reports_device_error_and_leaves_no_file(tmp_path, monkeypatch)
 def test_adb_pull_rejects_unsafe_paths(remote, package):
     with pytest.raises(ValueError):
         adb.pull(remote, package=package)
+
+
+def test_job_wait_returns_when_job_finishes(monkeypatch):
+    states = iter(["queued", "running", "succeeded"])
+    calls = []
+    def fake_status(job_id, tail_lines=100):
+        calls.append(job_id)
+        return {"id": job_id, "state": next(states), "log": "BUILD SUCCESSFUL"}
+    async def no_sleep(_s): pass
+    monkeypatch.setattr(server.jobs, "status", fake_status)
+    monkeypatch.setattr(server.asyncio, "sleep", no_sleep)
+    out = asyncio.run(server.job_wait("abcdef123456", 30))
+    assert len(calls) == 3 and "succeeded" in out[0].text
+
+
+def test_job_wait_rejects_bad_timeout():
+    with pytest.raises(server.ToolError, match="timeout_seconds"):
+        asyncio.run(server.job_wait("abcdef123456", 0))

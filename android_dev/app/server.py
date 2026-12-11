@@ -31,14 +31,14 @@ INSTRUCTIONS = f"""Android builds and real-phone control. No emulator: this host
 Projects are in /share/android_dev/projects/<name>. If your own container mounts /share, edit them there directly.
 New project: write settings.gradle.kts and the build files, then call gradle_wrapper, then gradle_run.
 Known good: AGP 9.5.0 with its built-in Kotlin, compileSdk 36, Gradle 9.8.2, JDK 21.
-gradle_run only starts a job: poll job_status until it leaves running, then use list_artifacts.
+gradle_run only starts a job: call job_wait (returns as soon as it finishes; call again if it is still running), then use list_artifacts.
 Phone: pair once with adb_pair (the pairing port and code), then adb_connect (a different port, which can change).
 Then install_apk, launch, logcat, screenshot, ui_dump, tap, swipe, input_text, key_event. adb_shell runs on the phone.
 input_text is ASCII only, and a literal %s types a space.
 Release signing: keystore_create once, then pass signing_keystore to gradle_run and read the ANDROID_SIGNING_* variables in signingConfigs. Keystores cannot be overwritten or exported.
 Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-s-HA-Apps/android_dev.
 ESP32 firmware (PlatformIO 6.2.0): pio_run(path, environment, targets) takes the project's ABSOLUTE path (it must contain platformio.ini) under an allowed root: {', '.join(str(root) for root in PIO_ROOTS)}.
-It only starts a job (shared slot with Gradle): poll job_status with a large tail_lines and search the log for "error:" and "warning:", then pio_artifacts(path, environment) for firmware.bin, littlefs.bin, etc.
+It only starts a job (shared slot with Gradle): call job_wait with a large tail_lines and search the log for "error:" and "warning:", then pio_artifacts(path, environment) for firmware.bin, littlefs.bin, etc.
 Builds run with CI=1; the first build downloads ~1 GB of toolchains. No USB here: upload/monitor targets can't work, flash the .bin another way (over Wi-Fi or from a computer)."""
 server = MCPServer("android-dev", version="0.2.1", instructions=INSTRUCTIONS)
 
@@ -154,6 +154,19 @@ async def pio_run(path: str, environment: str | None = None, targets: list[str] 
 @tool("Get build job state and a bounded tail of its log.")
 async def job_status(job_id: str, tail_lines: int = 100) -> list:
     return text_result(jobs.status(job_id, tail_lines))
+
+
+@tool("Wait for a build job to finish (or timeout_seconds, at most 290) and return its state and log tail. Use instead of polling job_status.")
+async def job_wait(job_id: str, timeout_seconds: int = 240, tail_lines: int = 60) -> list:
+    if not 1 <= timeout_seconds <= 290: raise ValueError("timeout_seconds must be 1..290")
+    deadline = asyncio.get_running_loop().time() + timeout_seconds
+    while True:
+        info = jobs.status(job_id, tail_lines)
+        if info.get("error") or info.get("state") not in ("queued", "running"): return text_result(info)
+        if asyncio.get_running_loop().time() >= deadline:
+            info["waited"] = timeout_seconds
+            return text_result(info)
+        await asyncio.sleep(2)
 
 
 @tool("Cancel a running Gradle build and its child process group.")
