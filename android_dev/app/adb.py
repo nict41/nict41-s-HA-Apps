@@ -147,6 +147,8 @@ def tap_text(device, text, exact=False, index=0, wait_seconds=10, long=False):
     seen = []
     while True:
         found, seen = find_nodes(_dump(device), text, exact)
+        # An exact match beats a partial one: "Not sure" means the button, not "Starting on not sure: change".
+        found.sort(key=lambda n: n["label"].strip().lower() != text.strip().lower())
         ready = [n for n in found if n["enabled"]]
         if len(ready) > index:
             n = ready[index]
