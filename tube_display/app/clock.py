@@ -52,6 +52,41 @@ GIF_TD_PREFIX = "td-"     # prefix for files this app uploads (never the user's 
 # encoded batch records are cached (tube, sha256 of the rgb565 bytes, x, y, w, h, format,
 # held) so an unchanged tube is not QOI/JPEG-encoded again; small LRU, cleared by reset()
 BATCH_RECORD_CACHE_MAX = 24
+# A changed tube whose changed area is at least this share of the tube is sent whole
+PARTIAL_MAX_SHARE = 0.6
+
+
+def changed_rect(old: bytes | None, new: bytes) -> tuple[int, int, int, int] | None:
+    """The smallest rectangle (x, y, w, h) of a tube holding every pixel that differs
+    between two full RGB565 tube pictures. None when they are the same; the whole tube
+    when `old` is not a full picture."""
+    row = TUBE_W * 2
+    if old is None or len(old) != row * TUBE_H or len(new) != row * TUBE_H:
+        return (0, 0, TUBE_W, TUBE_H)
+    if old == new:
+        return None
+    top = bottom = None
+    left, right = TUBE_W, -1
+    for y in range(TUBE_H):
+        a, b = old[y * row:(y + 1) * row], new[y * row:(y + 1) * row]
+        if a == b:
+            continue
+        if top is None:
+            top = y
+        bottom = y
+        diff = int.from_bytes(a, "big") ^ int.from_bytes(b, "big")
+        # the highest set bit is the first differing byte, the lowest the last one
+        first = row - 1 - (diff.bit_length() - 1) // 8
+        last = row - 1 - ((diff & -diff).bit_length() - 1) // 8
+        left = min(left, first // 2)
+        right = max(right, last // 2)
+    return (left, top, right - left + 1, bottom - top + 1)
+
+
+def crop(data: bytes, x: int, y: int, w: int, h: int) -> bytes:
+    """The RGB565 bytes of a rectangle of a full tube picture."""
+    row = TUBE_W * 2
+    return b"".join(data[(y + r) * row + x * 2:(y + r) * row + (x + w) * 2] for r in range(h))
 
 PublishDisplay = Callable[[int], Awaitable[None]]
 
@@ -297,14 +332,14 @@ class ClockPusher:
         todo = self.tubes_to_send(tube_bytes, needed_mask)
         photo = photo_tubes or ()
         todo = [i for i in todo if not (i in self._playing and not (needed_mask & (1 << i)))]
+        rects = {i: self._send_rect_for(i, tube_bytes[i], needed_mask, i in photo) for i in todo}
         sent: list[int] = []
         # one request for all of them (HA Tubes 2.5+). Photo tubes may go as JPEG, which the
         # clock only takes in a batch it holds in memory; otherwise they go on their own.
         held = self.batch_buffer > 0
         batched = [i for i in todo if held or i not in photo]
         if self.batch_supported and len(batched) > 1:
-            ok, connection_lost = await self._batch_upload(
-                [(i, 0, 0, TUBE_W, TUBE_H, tube_bytes[i], i in photo) for i in batched])
+            ok, connection_lost = await self._batch_upload([rects[i] for i in batched])
             if ok:
                 sent.extend(batched)
                 todo = [i for i in todo if i not in batched]
@@ -315,7 +350,12 @@ class ClockPusher:
                 return sent
             # any other failure: try the tubes one by one below
         for i in todo:
-            ok, connection_lost = await self._send_one(i, tube_bytes[i], photo=i in photo)
+            _, x, y, w, h, data, is_photo = rects[i]
+            if (x, y, w, h) == (0, 0, TUBE_W, TUBE_H):
+                ok, connection_lost = await self._send_one(i, tube_bytes[i], photo=is_photo)
+            else:
+                ok = await self.send_rect(i, x, y, w, h, data, photo=is_photo)
+                connection_lost = not ok and not self.reachable
             if ok:
                 sent.append(i)
             elif connection_lost:
@@ -324,6 +364,21 @@ class ClockPusher:
                              i, len(todo) - len(sent) - 1)
                 break
         return sent
+
+    def _send_rect_for(self, tube: int, data: bytes, needed_mask: int, photo: bool) -> tuple:
+        """The (tube, x, y, w, h, data, photo) to send for a tube that changed: only the
+        area that changed (one rectangle around it), when the clock still shows the picture last sent and that area
+        is small enough; else the whole tube (also when the clock asked for it)."""
+        full = (tube, 0, 0, TUBE_W, TUBE_H, data, photo)
+        if photo or needed_mask & (1 << tube) or self._last_hash[tube] is None:
+            return full     # (a photo may go as JPEG, which is only sent for whole tubes)
+        rect = changed_rect(self._last_bytes[tube], data)
+        if rect is None:
+            return full
+        x, y, w, h = rect
+        if w * h >= PARTIAL_MAX_SHARE * TUBE_W * TUBE_H:
+            return full
+        return (tube, x, y, w, h, crop(data, x, y, w, h), photo)
 
     async def _send_one(self, tube: int, data: bytes, photo: bool = False) -> tuple[bool, bool]:
         """Upload one tube. Returns (ok, connection_lost)."""

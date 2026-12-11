@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+
+- **Only the part that changed is redrawn:** when a value on a screen changes, the app now sends just the rectangle around what changed instead of the whole tube, so the rest of the tube stays still and updates are smaller. A tube is still sent whole when most of it changed, when it has a photo, or when the clock asks for it (after a brightness change, for example).
+- With HA Tubes 2.6.4, a brightness change no longer turns the tubes black for a moment: the clock keeps the old picture until the new one arrives.
+
 ## 1.3.2
 
 - **`firmware_variant` defaults to `ipstube_ha`**, the Home Assistant-only build that the HA Tubes web installer now installs by default, so new installs are offered the right firmware. An option you've already set is kept; if your clock runs the standard build, set it to `ipstube`.
