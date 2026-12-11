@@ -1,0 +1,8 @@
+build_from:
+  amd64: ghcr.io/home-assistant/amd64-base-debian:trixie
+  aarch64: ghcr.io/home-assistant/aarch64-base-debian:trixie
+labels:
+  org.opencontainers.image.title: "Vibe for ServiceNow"
+  org.opencontainers.image.description: "Mistral Vibe CLI in a web terminal, wired to a ServiceNow PDI through mcp-server-servicenow"
+  org.opencontainers.image.source: "https://github.com/nict41/nict41-s-HA-Apps"
+  org.opencontainers.image.licenses: "MIT"

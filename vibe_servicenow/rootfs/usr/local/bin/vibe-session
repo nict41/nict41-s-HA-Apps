@@ -1,0 +1,8 @@
+#!/bin/bash
+# What the web terminal runs inside tmux: Vibe, and a shell if it exits.
+cd /config
+echo "Vibe for ServiceNow - type /exit to leave Vibe; run 'vibe' to start it again."
+vibe || true
+echo
+echo "Vibe exited. Run 'vibe' to start it again, or 'sn-check' to test the PDI connection."
+exec bash -l

@@ -1,0 +1,3 @@
+#!/bin/bash
+# Read-only check of the PDI connection and credentials.
+exec /usr/local/bin/sn-mcp --check

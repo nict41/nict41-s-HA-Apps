@@ -1,0 +1,28 @@
+configuration:
+  mistral_api_key:
+    name: Mistral API key
+    description: Key for Mistral's models. A Le Chat Pro key from chat.mistral.ai/code works.
+  servicenow_instance_url:
+    name: PDI URL
+    description: Your instance address, for example https://dev12345.service-now.com
+  servicenow_username:
+    name: ServiceNow username
+    description: The account the bridge signs in as (basic auth).
+  servicenow_password:
+    name: ServiceNow password
+    description: Password for that account. Only the bridge reads it, at launch.
+  read_only:
+    name: Read-only
+    description: Hide every write tool and refuse anything but reads.
+  allow_delete:
+    name: Allow deletes
+    description: When on, delete_record asks each time. When off, it is blocked.
+  enable_local_tools:
+    name: Vibe shell and file tools
+    description: Let Vibe run shell commands and edit files in the container. Off by default, because they could reach the PDI directly and skip the approval prompts.
+  model:
+    name: Mistral model
+    description: Leave empty for Vibe's default model.
+  terminal_font_size:
+    name: Terminal font size
+    description: Font size of the web terminal.

@@ -1,0 +1,38 @@
+name: "Vibe for ServiceNow"
+version: "0.1.0"
+slug: "vibe_servicenow"
+description: "Mistral Vibe CLI in a web terminal, wired to your ServiceNow PDI"
+url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/vibe_servicenow"
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 7681
+ingress_stream: true
+panel_icon: mdi:cloud-cog-outline
+panel_title: Vibe ServiceNow
+map:
+  - addon_config:rw
+options:
+  mistral_api_key: ""
+  servicenow_instance_url: ""
+  servicenow_username: "admin"
+  servicenow_password: ""
+  read_only: false
+  allow_delete: true
+  enable_local_tools: false
+  model: ""
+  terminal_font_size: 14
+schema:
+  mistral_api_key: password
+  servicenow_instance_url: url?
+  servicenow_username: str
+  servicenow_password: password
+  read_only: bool
+  allow_delete: bool
+  enable_local_tools: bool
+  model: str?
+  terminal_font_size: int(10,24)

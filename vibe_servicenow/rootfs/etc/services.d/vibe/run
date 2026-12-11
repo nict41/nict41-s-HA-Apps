@@ -1,0 +1,42 @@
+#!/usr/bin/with-contenv bashio
+# Vibe for ServiceNow: writes Vibe's config, checks the PDI, then serves Vibe in
+# a web terminal (ttyd + tmux) on the ingress port.
+set -e
+
+export VIBE_HOME=/data/vibe
+mkdir -p "$VIBE_HOME" /config
+chmod 700 /data "$VIBE_HOME"
+
+MISTRAL_API_KEY="$(bashio::config 'mistral_api_key')"
+if [ -z "$MISTRAL_API_KEY" ] || [ "$MISTRAL_API_KEY" = "null" ]; then
+    bashio::log.warning "No Mistral API key set: add it in the app's Configuration tab."
+fi
+export MISTRAL_API_KEY
+
+python3 /app/render_config.py /data/options.json "$VIBE_HOME/config.toml"
+
+# User instructions for Vibe live in the app's config folder so they can be
+# edited from the File editor or Samba; Vibe reads $VIBE_HOME/AGENTS.md.
+if [ ! -f /config/AGENTS.md ]; then
+    cp /app/AGENTS.md /config/AGENTS.md
+fi
+ln -sf /config/AGENTS.md "$VIBE_HOME/AGENTS.md"
+touch /config/audit.jsonl
+
+if bashio::config.has_value 'servicenow_instance_url'; then
+    bashio::log.info "Checking the ServiceNow connection (read-only)..."
+    if ! timeout 90 /usr/local/bin/sn-mcp --check 2>&1 | sed 's/^/[sn-check] /'; then
+        bashio::log.warning "PDI check failed. A sleeping PDI must be woken at developer.servicenow.com; run 'sn-check' in the terminal to retry."
+    fi
+else
+    bashio::log.warning "No ServiceNow instance URL set: add it in the app's Configuration tab."
+fi
+
+FONT_SIZE="$(bashio::config 'terminal_font_size')"
+bashio::log.info "Starting the web terminal"
+cd /config
+exec ttyd --port 7681 --interface 0.0.0.0 --writable --ping-interval 30 --max-clients 3 \
+    -t "fontSize=${FONT_SIZE}" \
+    -t fontFamily=Monaco,Consolas,monospace \
+    -t scrollback=20000 \
+    tmux new-session -A -s vibe /usr/local/bin/vibe-session
