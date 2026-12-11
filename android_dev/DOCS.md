@@ -26,7 +26,7 @@ This HA host has no `/dev/kvm`, so Android emulators are not supported. Use a re
 
 ## Typical workflow
 
-Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrapper` once, then start a build with `gradle_run`. It returns a job id straight away, so call `job_wait` (it returns as soon as the build finishes) and then use `list_artifacts`. Only one job runs at a time. Install with `install_apk`, then use `launch`, `logcat`, `screenshot`, `ui_dump` and `adb_pull`. `input_text` is ASCII only, and a literal `%s` types a space. AGP 9.5.0, compileSdk 36 and Gradle 9.8.2 are known to work on JDK 21.
+Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrapper` once, then start a build with `gradle_run`. It returns a job id straight away, so call `job_wait` (it returns as soon as the build finishes, waiting 45 s per call by default) and then use `list_artifacts`. Each build also writes `/share/android_dev/jobs/<job_id>.json` when it starts and ends, so anything that can read `/share` can wait for that file instead. Only one job runs at a time. Install with `install_apk`, then use `launch`, `logcat`, `screenshot`, `ui_dump` and `adb_pull`. To press something, `tap_text` finds it by its text or description and waits for it; `tap` takes device pixels (the screenshot result says how much the preview is scaled). `input_text` is ASCII only, and a literal `%s` types a space. AGP 9.5.0, compileSdk 36 and Gradle 9.8.2 are known to work on JDK 21.
 
 ## ESP32 builds (PlatformIO)
 

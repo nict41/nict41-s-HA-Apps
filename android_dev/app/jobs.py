@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from config import DATA, GRADLE_HOME, HEAP_GB, JOB_TIMEOUT, WORKERS
+from config import DATA, GRADLE_HOME, HEAP_GB, JOB_STATES, JOB_TIMEOUT, WORKERS
 from paths import project_path
 
 JOBS = DATA / "jobs"
@@ -35,6 +35,21 @@ def _redact(data: bytes, env: dict) -> bytes:
     return data
 
 
+def publish_state(record, tail=None):
+    """Write /share/android_dev/jobs/<id>.json (state, return code, times, and on finish the log's last 40 lines,
+    already redacted). Keeps the newest 50. Never raises: the build matters more than the note."""
+    try:
+        JOB_STATES.mkdir(parents=True, exist_ok=True)
+        info = {k: record.get(k) for k in ("id", "state", "returncode", "started", "finished", "error") if record.get(k) is not None}
+        if tail is not None: info["log_tail"] = tail
+        tmp = JOB_STATES / f".{record['id']}.tmp"
+        tmp.write_text(json.dumps(info), encoding="utf-8")
+        tmp.replace(JOB_STATES / f"{record['id']}.json")
+        for old in sorted(JOB_STATES.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[50:]: old.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
 def _drain(stream) -> bytes:
     # Never read to EOF here: a daemon left behind by the build can hold the pipe open.
     os.set_blocking(stream.fileno(), False)
@@ -57,6 +72,7 @@ def _run_job(job_id, command, cwd, env, timeout, record):
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     start_new_session=True)
             record.update(process=proc, pid=proc.pid, state="running")
+            publish_state(record)
             written = 0
             pending = b""
             secrets = [env[key].encode() for key in REDACT_KEYS if env.get(key)]
@@ -130,6 +146,9 @@ def _run_job(job_id, command, cwd, env, timeout, record):
     finally:
         record["finished"] = time.time()
         record["process"] = None
+        try: tail = log_path.read_bytes().decode(errors="replace").splitlines()[-40:]
+        except OSError: tail = []
+        publish_state(record, tail)
         with LOCK:
             CURRENT = None
             (JOBS / "state.json").write_text(json.dumps({"running": None}))
