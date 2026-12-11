@@ -4,10 +4,13 @@ import subprocess
 import time
 from io import BytesIO
 from PIL import Image
-from config import SCREENSHOTS
+from config import PULLS, SCREENSHOTS
 import process
 
 HOST_PORT = re.compile(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):[0-9]{1,5}$")
+# A device path for adb_pull: no spaces or shell characters, no "..".
+REMOTE_PATH = re.compile(r"^[A-Za-z0-9_./@+=,-]{1,512}$")
+MAX_PULL_BYTES = 200 * 1024 * 1024
 PKG = re.compile(r"^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$")
 # adb exits 0 for all of these.
 FAILURE_MARKERS = ("failure", "failed", "error:", "cannot connect", "unable to connect", "monkey aborted")
@@ -97,3 +100,43 @@ def screenshot(device=None):
         buf = BytesIO(); im.save(buf, format="PNG")
     for old in sorted(SCREENSHOTS.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True)[50:]: old.unlink()
     return {"path": str(path), "data": base64.b64encode(buf.getvalue()).decode()}
+
+
+def pull(remote, device=None, package=None):
+    """Copy one file off the device into PULLS. With [package], read it as that (debuggable) app via run-as, so its
+    private files work: a relative path is inside the app's data directory, e.g. files/debug.log."""
+    if not REMOTE_PATH.fullmatch(remote) or ".." in remote.split("/"): raise ValueError("Invalid device path")
+    if package and not PKG.fullmatch(package): raise ValueError("Invalid Android package name")
+    if not package and not remote.startswith("/"): raise ValueError("Device path must be absolute unless package is given")
+    PULLS.mkdir(parents=True, exist_ok=True)
+    base = re.sub(r"[^A-Za-z0-9_.-]", "_", remote.rstrip("/").rsplit("/", 1)[-1]) or "file"
+    path = PULLS / f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 1000000:06d}-{base}"
+    reader = ["run-as", package, "cat", remote] if package else ["cat", remote]
+    size = 0
+    try:
+        with path.open("wb") as output:
+            proc = subprocess.Popen(["adb", *target_args(device), "exec-out", *reader], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            try:
+                while chunk := proc.stdout.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_PULL_BYTES: raise RuntimeError(f"File is larger than {MAX_PULL_BYTES // (1024 * 1024)} MB")
+                    output.write(chunk)
+                err = proc.stderr.read().decode(errors="replace")
+                code = proc.wait(timeout=120)
+            finally:
+                if proc.poll() is None:
+                    proc.kill(); proc.wait()
+    except FileNotFoundError as exc:
+        path.unlink(missing_ok=True)
+        raise RuntimeError("adb is unavailable until Android SDK setup installs platform-tools; enable the licence option and run sdk_setup") from exc
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    # exec-out sends the device's error text down stdout, so a failed cat or run-as arrives as a short "cat: ..." file.
+    head = path.read_bytes()[:300].decode(errors="replace") if size <= 300 else ""
+    if code or head.startswith(("cat:", "run-as:", "/system/bin/sh:")):
+        path.unlink(missing_ok=True)
+        raise RuntimeError((err or head or f"adb exited {code}").strip()[-2000:])
+    for old in sorted((p for p in PULLS.iterdir() if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)[100:]:
+        old.unlink()
+    return {"path": str(path), "size": size}

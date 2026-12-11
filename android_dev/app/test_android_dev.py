@@ -337,3 +337,41 @@ def test_keystore_no_overwrite_and_password_not_returned_or_argv(tmp_path, monke
     assert stored["key_password"] == stored["store_password"]
     assert (tmp_path / "demo.json").stat().st_mode & 0o777 == 0o600
     with pytest.raises(ValueError, match="overwrite"): keystore.create("demo")
+
+
+class _FakeProc:
+    def __init__(self, out=b"", err=b"", code=0):
+        import io
+        self.stdout, self.stderr, self._code = io.BytesIO(out), io.BytesIO(err), code
+    def wait(self, timeout=None): return self._code
+    def poll(self): return self._code
+    def kill(self): pass
+
+
+def test_adb_pull_run_as_writes_file_and_uses_argv(tmp_path, monkeypatch):
+    monkeypatch.setattr(adb, "PULLS", tmp_path)
+    monkeypatch.setattr(adb, "target_args", lambda device=None: ["-s", "emu:5555"])
+    captured = {}
+    def fake_popen(argv, **kwargs):
+        captured["argv"] = argv
+        return _FakeProc(b"log line\n" * 100)
+    monkeypatch.setattr(adb.subprocess, "Popen", fake_popen)
+    result = adb.pull("files/debug.log", package="com.example.app.debug")
+    assert captured["argv"] == ["adb", "-s", "emu:5555", "exec-out", "run-as", "com.example.app.debug", "cat", "files/debug.log"]
+    assert result["size"] == 900 and Path(result["path"]).read_bytes() == b"log line\n" * 100
+    assert Path(result["path"]).parent == tmp_path and Path(result["path"]).name.endswith("-debug.log")
+
+
+def test_adb_pull_reports_device_error_and_leaves_no_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(adb, "PULLS", tmp_path)
+    monkeypatch.setattr(adb, "target_args", lambda device=None: [])
+    monkeypatch.setattr(adb.subprocess, "Popen", lambda argv, **kw: _FakeProc(b"run-as: package not debuggable: x.y\n"))
+    with pytest.raises(RuntimeError, match="not debuggable"):
+        adb.pull("files/a", package="x.y")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("remote,package", [("../etc/passwd", "x.y"), ("files/a;id", "x.y"), ("files/$(id)", "x.y"), ("relative/path", None), ("/sdcard/a b", None)])
+def test_adb_pull_rejects_unsafe_paths(remote, package):
+    with pytest.raises(ValueError):
+        adb.pull(remote, package=package)
