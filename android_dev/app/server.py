@@ -271,7 +271,8 @@ async def logcat(device: str | None = None, lines: int = 300, package: str | Non
 @tool("Save a full-resolution phone screenshot and return a preview image resized to at most 1280 pixels.")
 async def screenshot(device: str | None = None) -> list:
     result = await asyncio.to_thread(adb.screenshot, device)
-    return [TextContent(type="text", text=f"Screenshot: {result['path']} ({result['width']}x{result['height']} device px; multiply preview coordinates by {result['scale']} for tap)"), ImageContent(type="image", data=result["data"], mime_type="image/png")]
+    size = f" ({result['width']}x{result['height']} device px; multiply preview coordinates by {result['scale']} for tap)" if result.get("scale") else ""
+    return [TextContent(type="text", text=f"Screenshot: {result['path']}{size}"), ImageContent(type="image", data=result["data"], mime_type="image/png")]
 
 
 @tool("Copy a file off the device into /share/android_dev/pulls and return its path. Give package to read a debuggable app's private file (a relative path is inside its data directory, e.g. files/debug.log). Up to 200 MB.")
