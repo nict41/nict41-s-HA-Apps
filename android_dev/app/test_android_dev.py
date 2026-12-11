@@ -428,3 +428,16 @@ def test_tap_text_skips_disabled_and_reports_visible(monkeypatch):
     assert "error" in out and "Best" in out["visible"] and taps == []
     out = adb.tap_text(None, "ways", wait_seconds=0)
     assert out["tapped"] == "4 ways to go" and taps[-1] == ["shell", "input", "tap", "271", "660"]
+
+
+def test_adb_push_only_from_testdata_to_safe_dirs(tmp_path, monkeypatch):
+    monkeypatch.setattr(adb, "TESTDATA", tmp_path)
+    (tmp_path / "replay.txt").write_text("22.28,114.15,5\n")
+    calls = []
+    monkeypatch.setattr(adb, "target_args", lambda device=None: ["-s", "emu:5555"])
+    monkeypatch.setattr(adb.subprocess, "run", lambda args, **k: calls.append(args) or subprocess.CompletedProcess(args, 0, "", ""))
+    out = adb.push("replay.txt", "/data/local/tmp/replay.txt")
+    assert out["to"] == "/data/local/tmp/replay.txt" and calls[-1][-2:] == [str(tmp_path / "replay.txt"), "/data/local/tmp/replay.txt"]
+    for local, remote in [("../etc/passwd", "/data/local/tmp/x"), ("replay.txt", "/system/bin/sh"), ("replay.txt", "/data/local/tmp/../x"), ("missing.txt", "/sdcard/x"), ("replay.txt", "/sdcard/")]:
+        with pytest.raises(ValueError):
+            adb.push(local, remote)

@@ -5,7 +5,7 @@ import time
 import uuid
 from io import BytesIO
 from PIL import Image
-from config import PULLS, SCREENSHOTS
+from config import PULLS, SCREENSHOTS, TESTDATA
 import process
 
 HOST_PORT = re.compile(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):[0-9]{1,5}$")
@@ -157,6 +157,23 @@ def tap_text(device, text, exact=False, index=0, wait_seconds=10, long=False):
             return {"error": f"No enabled element matching {text!r}" + (f" (found {len(ready)}, index {index})" if ready else ""),
                     "visible": list(dict.fromkeys(seen))[:60]}
         time.sleep(1)
+
+
+PUSH_DIRS = ("/data/local/tmp/", "/sdcard/")
+
+
+def push(local, remote, device=None):
+    """Copy a file from /share/android_dev/testdata onto the device, into /data/local/tmp/ or /sdcard/ only."""
+    root = TESTDATA.resolve()
+    try: src = (TESTDATA / local).resolve(strict=True)
+    except (OSError, RuntimeError) as exc: raise ValueError("No such file in the testdata folder") from exc
+    if root not in src.parents or not src.is_file(): raise ValueError(f"Source must be a file inside {TESTDATA}")
+    if src.stat().st_size > 50 * 1024 * 1024: raise ValueError("File is larger than 50 MB")
+    if not REMOTE_PATH.fullmatch(remote) or ".." in remote.split("/") or not remote.startswith(PUSH_DIRS) or remote.endswith("/"):
+        raise ValueError("Device path must be a file under /data/local/tmp/ or /sdcard/")
+    out = subprocess.run(["adb", *target_args(device), "push", str(src), remote], capture_output=True, text=True, timeout=120)
+    if out.returncode: raise RuntimeError((out.stderr or out.stdout)[-2000:])
+    return {"pushed": str(src), "to": remote, "size": src.stat().st_size}
 
 
 def pull(remote, device=None, package=None):

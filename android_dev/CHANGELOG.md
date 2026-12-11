@@ -5,6 +5,7 @@
 - Each build now writes `/share/android_dev/jobs/<job_id>.json` when it starts and when it ends (state, return code, times, last 40 log lines, secrets already redacted). An agent that mounts `/share` can wait for that file in the background instead of calling `job_status` over and over.
 - `job_wait` now waits 45 s by default: some clients give up on a tool call after about a minute, so longer waits failed instead of returning.
 - New `tap_text` tool: taps the element whose text or description matches, waiting until it appears and is enabled. No more working out pixel positions from scaled screenshots. It can also long-press.
+- New `adb_push` tool: copies a file from `/share/android_dev/testdata` onto the device (only into `/data/local/tmp/` or `/sdcard/`), for test inputs such as GPS replay scripts.
 - `screenshot` now gives the device size and the scale between the preview and the device, for when `tap` with coordinates is still needed.
 
 ## 0.2.5

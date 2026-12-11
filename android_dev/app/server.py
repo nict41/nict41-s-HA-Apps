@@ -34,7 +34,7 @@ Known good: AGP 9.5.0 with its built-in Kotlin, compileSdk 36, Gradle 9.8.2, JDK
 gradle_run only starts a job: call job_wait (returns as soon as it finishes; call again if it is still running), then use list_artifacts.
 Each job also writes /share/android_dev/jobs/<job_id>.json when it starts and ends (state, returncode, last 40 log lines): with /share mounted you can wait on that file instead.
 Phone: pair once with adb_pair (the pairing port and code), then adb_connect (a different port, which can change).
-Then install_apk, launch, logcat, screenshot, ui_dump, tap_text (tap by visible text: prefer it to tap), tap, swipe, input_text, key_event. adb_shell runs on the phone.
+Then install_apk, launch, logcat, screenshot, ui_dump, adb_pull, adb_push (test files from /share/android_dev/testdata), tap_text (tap by visible text: prefer it to tap), tap, swipe, input_text, key_event. adb_shell runs on the phone.
 input_text is ASCII only, and a literal %s types a space.
 Release signing: keystore_create once, then pass signing_keystore to gradle_run and read the ANDROID_SIGNING_* variables in signingConfigs. Keystores cannot be overwritten or exported.
 Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-s-HA-Apps/android_dev.
@@ -277,6 +277,12 @@ async def screenshot(device: str | None = None) -> list:
 @tool("Copy a file off the device into /share/android_dev/pulls and return its path. Give package to read a debuggable app's private file (a relative path is inside its data directory, e.g. files/debug.log). Up to 200 MB.")
 async def adb_pull(remote_path: str, package: str | None = None, device: str | None = None) -> list:
     return text_result(await asyncio.to_thread(adb.pull, remote_path, device, package))
+
+
+@tool("Copy a file from /share/android_dev/testdata (a name relative to it, or an absolute path inside it) onto the device, "
+      "to a file under /data/local/tmp/ or /sdcard/. For test inputs such as GPS replay scripts. Up to 50 MB.")
+async def adb_push(local_path: str, remote_path: str, device: str | None = None) -> list:
+    return text_result(await asyncio.to_thread(adb.push, local_path, remote_path, device))
 
 
 @tool("Return bounded uiautomator XML for the phone's current screen.")

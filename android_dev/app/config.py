@@ -13,6 +13,7 @@ SCREENSHOTS = Path(os.getenv("SCREENSHOTS_ROOT", "/share/android_dev/screenshots
 PULLS = Path(os.getenv("PULLS_ROOT", "/share/android_dev/pulls"))
 # One <job>.json per build, written when it starts and when it ends, so a client with /share mounted can wait
 # for the file instead of polling job_status.
+TESTDATA = Path(os.getenv("TESTDATA_ROOT", "/share/android_dev/testdata"))
 JOB_STATES = Path(os.getenv("JOB_STATES_ROOT", "/share/android_dev/jobs"))
 # Popped so it is not inherited by Gradle builds, which run project code.
 TOKEN = os.environ.pop("MCP_TOKEN", "")
