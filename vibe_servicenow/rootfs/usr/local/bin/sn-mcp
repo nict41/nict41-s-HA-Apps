@@ -1,0 +1,31 @@
+#!/bin/bash
+# Started by Vibe (stdio MCP server "servicenow"). Reads the ServiceNow
+# credentials from the app options at launch, so they never sit in Vibe's
+# config file or in the environment Vibe itself runs with.
+#
+#   sn-mcp            run the bridge over stdio
+#   sn-mcp --check    read-only connection check (used at app start)
+set -euo pipefail
+
+OPTIONS=/data/options.json
+opt() { jq -r --arg k "$1" '.[$k] // empty' "$OPTIONS"; }
+
+SERVICENOW_INSTANCE_URL="$(opt servicenow_instance_url)"
+SERVICENOW_INSTANCE_URL="${SERVICENOW_INSTANCE_URL%/}"
+export SERVICENOW_INSTANCE_URL
+export SERVICENOW_AUTH_TYPE=basic
+SERVICENOW_USERNAME="$(opt servicenow_username)"
+SERVICENOW_PASSWORD="$(opt servicenow_password)"
+export SERVICENOW_USERNAME SERVICENOW_PASSWORD
+if [ "$(jq -r '.read_only // false' "$OPTIONS")" = "true" ]; then
+    export SERVICENOW_READ_ONLY=true
+else
+    export SERVICENOW_READ_ONLY=false
+fi
+export SERVICENOW_AUDIT_LOG=/config/audit.jsonl
+export SERVICENOW_SKILLS=on
+
+# The bridge loads a .env from its working directory: run it from an empty one.
+mkdir -p /data/sn-mcp
+cd /data/sn-mcp
+exec /opt/sn-mcp/bin/mcp-server-servicenow "$@"

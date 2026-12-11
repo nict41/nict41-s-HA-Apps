@@ -1,0 +1,3 @@
+pytest==9.2.0
+-r requirements-vibe.txt
+-r requirements-sn-mcp.txt
