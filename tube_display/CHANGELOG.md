@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- **Flips stay smooth after live updates.** The clock keeps each tube's top half for its next flip. A change in a tube's top half is now sent as the whole tube (it redraws identically), and a single changed tube goes in a batch the clock holds, so the clock keeps that tube for the flip. Changes in the bottom half are still sent on their own (HA Tubes 2.7 keeps the top half through them).
+
 ## 1.4.0
 
 - **Only the part that changed is redrawn:** when a value on a screen changes, the app now sends just the rectangle around what changed instead of the whole tube, so the rest of the tube stays still and updates are smaller. A tube is still sent whole when most of it changed, when it has a photo, or when the clock asks for it (after a brightness change, for example).

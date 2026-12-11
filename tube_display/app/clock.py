@@ -54,6 +54,8 @@ GIF_TD_PREFIX = "td-"     # prefix for files this app uploads (never the user's 
 BATCH_RECORD_CACHE_MAX = 24
 # A changed tube whose changed area is at least this share of the tube is sent whole
 PARTIAL_MAX_SHARE = 0.6
+# The row the flip transition folds at: the clock keeps the rows above it of each tube
+FLIP_HINGE = TUBE_H // 2
 
 
 def changed_rect(old: bytes | None, new: bytes) -> tuple[int, int, int, int] | None:
@@ -338,7 +340,9 @@ class ClockPusher:
         # clock only takes in a batch it holds in memory; otherwise they go on their own.
         held = self.batch_buffer > 0
         batched = [i for i in todo if held or i not in photo]
-        if self.batch_supported and len(batched) > 1:
+        # A batch the clock holds keeps whole tubes' top halves for the next flip, so then even one
+        # tube goes in a batch; otherwise a batch of one is no better than a single upload
+        if self.batch_supported and (len(batched) > 1 or (held and batched)):
             ok, connection_lost = await self._batch_upload([rects[i] for i in batched])
             if ok:
                 sent.extend(batched)
@@ -377,6 +381,10 @@ class ClockPusher:
             return full
         x, y, w, h = rect
         if w * h >= PARTIAL_MAX_SHARE * TUBE_W * TUBE_H:
+            return full
+        if y < FLIP_HINGE and "flip" in self.transitions:
+            # the clock keeps each tube's top half for its next flip, and a change drawn there makes
+            # that stale; the whole tube redraws identically and is kept again
             return full
         return (tube, x, y, w, h, crop(data, x, y, w, h), photo)
 
