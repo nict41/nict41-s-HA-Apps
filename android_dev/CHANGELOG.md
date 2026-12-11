@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.8
+
+- `input_text` types 5 letters at a time with short pauses. One long burst of injected keys raced the on-screen keyboard's half-typed word in Compose text fields, which then dropped every letter after the first few ("Cheung Chau Ferry Pier" arrived as "Cheung C"). Real typing was never affected.
+
 ## 0.2.7
 
 - `tap_text` now prefers an exact text match over a partial one, so "Not sure" taps the "Not sure" button rather than a chip that merely contains those words.

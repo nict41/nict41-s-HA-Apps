@@ -80,6 +80,18 @@ def input_escape(text):
     return re.sub(r"([^A-Za-z0-9_.,@%+=:-])", lambda m: "%s" if m.group(1).isspace() else "\\" + m.group(1), text)
 
 
+def type_text(device, text, chunk=5, pause=0.4):
+    """Types text a few letters at a time. One long burst of injected keys races the on-screen keyboard's
+    half-typed word in Compose text fields, which then drops the letters after it ("Cheung C")."""
+    raw = text.replace("%s", " ")
+    parts = [raw[i:i + chunk] for i in range(0, len(raw), chunk)] or [""]
+    out = []
+    for number, part in enumerate(parts):
+        if number: time.sleep(pause)
+        out.append(device_run(device, ["shell", "input", "text", input_escape(part)]))
+    return "\n".join(o for o in out if o and o.strip())
+
+
 def screenshot(device=None):
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     filename = f"screen-{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 1000000:06d}.png"
