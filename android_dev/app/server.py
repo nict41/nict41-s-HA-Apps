@@ -258,6 +258,11 @@ async def screenshot(device: str | None = None) -> list:
     return [TextContent(type="text", text=f"Screenshot: {result['path']}"), ImageContent(type="image", data=result["data"], mime_type="image/png")]
 
 
+@tool("Copy a file off the device into /share/android_dev/pulls and return its path. Give package to read a debuggable app's private file (a relative path is inside its data directory, e.g. files/debug.log). Up to 200 MB.")
+async def adb_pull(remote_path: str, package: str | None = None, device: str | None = None) -> list:
+    return text_result(await asyncio.to_thread(adb.pull, remote_path, device, package))
+
+
 @tool("Return bounded uiautomator XML for the phone's current screen.")
 async def ui_dump(device: str | None = None) -> list:
     def capture():

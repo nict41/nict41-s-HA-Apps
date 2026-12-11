@@ -10,6 +10,7 @@ GRADLE = DATA / "tools" / "gradle-9.8.2" / "bin" / "gradle"
 PIO_CORE = Path(os.getenv("PLATFORMIO_CORE_DIR", str(DATA / "platformio")))
 PIO_ROOTS = [Path(root) for root in os.getenv("PIO_PROJECT_ROOTS", "/share/android_dev/projects:/share/elekstube-repo").split(":") if root]
 SCREENSHOTS = Path(os.getenv("SCREENSHOTS_ROOT", "/share/android_dev/screenshots"))
+PULLS = Path(os.getenv("PULLS_ROOT", "/share/android_dev/pulls"))
 # Popped so it is not inherited by Gradle builds, which run project code.
 TOKEN = os.environ.pop("MCP_TOKEN", "")
 TOKEN_VALID = len(TOKEN) >= 32

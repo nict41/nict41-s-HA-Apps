@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- New `adb_pull` tool: copies a file off the device into `/share/android_dev/pulls`. With `package` it reads a debuggable app's private files through run-as (e.g. `files/debug.log`), so test logs and app data no longer need a shell workaround.
+
 ## 0.2.3
 
 - Dependency updates: anyio 4.16.0, pydantic 2.14.3, pydantic-core 2.50.4, sse-starlette 3.7.0, click 8.5.1, typing-inspection 0.4.5.
