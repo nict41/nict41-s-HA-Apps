@@ -119,3 +119,20 @@ def test_tool_lists_match_pinned_bridge():
     for t in tools:
         read_only = bool(t.annotations and t.annotations.readOnlyHint)
         assert read_only == (t.name in rc.READ_TOOLS), t.name
+
+
+def test_terminal_is_ingress_only():
+    """ttyd binds loopback; nginx on the ingress port admits only the ingress proxy."""
+    from pathlib import Path
+
+    app = Path(__file__).resolve().parent.parent
+    run = (app / "rootfs/etc/services.d/vibe/run").read_text()
+    assert "ttyd --interface lo --port 7682" in run
+    assert "7681" not in run.split("exec ttyd", 1)[1]
+    gate = (app / "rootfs/etc/services.d/nginx/run").read_text()
+    assert "nginx -c /etc/ha-ingress/nginx.conf" in gate and "daemon off;" in gate
+    conf = (app / "rootfs/etc/ha-ingress/nginx.conf").read_text()
+    rules = [l.strip() for l in conf.splitlines() if l.strip().startswith(("allow", "deny"))]
+    assert rules == ["allow 172.30.32.2;", "allow 127.0.0.1;", "deny all;"]
+    assert "listen 7681;" in conf and "proxy_pass http://127.0.0.1:7682;" in conf
+    assert "nginx" in (app / "Dockerfile").read_text()

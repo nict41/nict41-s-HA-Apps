@@ -1,5 +1,5 @@
 name: "Vibe for ServiceNow"
-version: "0.1.0"
+version: "0.1.1"
 slug: "vibe_servicenow"
 description: "Mistral Vibe CLI in a web terminal, wired to your ServiceNow PDI"
 url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/vibe_servicenow"

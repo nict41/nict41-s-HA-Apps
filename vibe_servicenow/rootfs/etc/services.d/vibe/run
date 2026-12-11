@@ -35,7 +35,8 @@ fi
 FONT_SIZE="$(bashio::config 'terminal_font_size')"
 bashio::log.info "Starting the web terminal"
 cd /config
-exec ttyd --port 7681 --interface 0.0.0.0 --writable --ping-interval 30 --max-clients 3 \
+# Loopback only: nginx (services.d/nginx) is the ingress-only gate on 7681.
+exec ttyd --interface lo --port 7682 --writable --ping-interval 30 --max-clients 3 \
     -t "fontSize=${FONT_SIZE}" \
     -t fontFamily=Monaco,Consolas,monospace \
     -t scrollback=20000 \

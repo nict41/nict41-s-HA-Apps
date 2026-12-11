@@ -1,0 +1,4 @@
+#!/usr/bin/with-contenv bashio
+# Ingress-only gate in front of ttyd: see /etc/ha-ingress/nginx.conf.
+mkdir -p /tmp/nginx
+exec nginx -c /etc/ha-ingress/nginx.conf -e stderr -g 'daemon off;'

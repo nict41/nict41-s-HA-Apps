@@ -4,6 +4,10 @@ Versions are upstream's version with a `-N` suffix for this copy's changes.
 For changes up to 1.2.84, see
 [upstream's changelog](https://github.com/sproft/hass-claude/blob/main/claudecode/CHANGELOG.md).
 
+## 1.2.84-7
+
+- Security: the web terminal now answers only Home Assistant's ingress proxy. Before, any other app on the internal network could open it without logging in and get a root shell holding the Supervisor and Home Assistant tokens. ttyd now listens on loopback only, behind an nginx gate (`/etc/ha-ingress/nginx.conf`) that refuses everyone except the ingress proxy and the container's own health check.
+
 ## 1.2.84-6
 
 - Security: built on the Home Assistant Python base image for Alpine 3.23 (was 3.21). The older base carried a `tempio` binary built with a Go release that has a known critical vulnerability.
