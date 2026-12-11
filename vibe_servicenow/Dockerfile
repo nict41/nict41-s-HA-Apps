@@ -10,7 +10,7 @@ ENV LANG=C.UTF-8 \
 # Pick up security fixes the distribution has published since the base image was built.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        python3 python3-venv ca-certificates curl jq tmux git less nano \
+        python3 python3-venv ca-certificates curl jq tmux git less nano nginx \
     && rm -rf /var/lib/apt/lists/*
 
 # ttyd static binary, checksum-pinned (same pins as the Claude Code app).
@@ -36,6 +36,6 @@ RUN python3 -m venv /opt/vibe && /opt/vibe/bin/pip install --no-cache-dir -r /tm
 
 COPY app /app
 COPY rootfs /
-RUN chmod a+x /etc/services.d/vibe/run /usr/local/bin/sn-mcp /usr/local/bin/sn-check /usr/local/bin/vibe-session
+RUN chmod a+x /etc/services.d/vibe/run /etc/services.d/nginx/run /usr/local/bin/sn-mcp /usr/local/bin/sn-check /usr/local/bin/vibe-session
 
 WORKDIR /config

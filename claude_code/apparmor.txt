@@ -42,6 +42,8 @@ profile claude_code flags=(attach_disconnected,mediate_deleted) {
   # Control server, which needs mmap on top of read.
   /usr/local/lib/ha-server/*.so mr,
   /usr/libexec/** ixr,
+  # Ingress-only gate in front of ttyd (pid, temp files and logs live in /tmp/nginx).
+  /usr/sbin/nginx ixr,
 
   # App data
   /data/** rwk,

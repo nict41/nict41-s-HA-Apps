@@ -470,3 +470,18 @@ def test_empty_name_leaves_hostname_alone(preload):
     out = _probe(str(lib), name="")
     assert out["self"][0] == real
     assert out["self"][2] is None
+
+
+def test_terminal_is_ingress_only():
+    """ttyd binds loopback; nginx on the ingress port admits only the ingress proxy."""
+    script = startup_script()
+    assert "ttyd --port 7682 --interface lo" in script
+    assert script.index("nginx -c /etc/ha-ingress/nginx.conf") < script.index("{ ttyd --port")
+    conf = (APP / "rootfs/etc/ha-ingress/nginx.conf").read_text()
+    rules = [l.strip() for l in conf.splitlines() if l.strip().startswith(("allow", "deny"))]
+    assert rules == ["allow 172.30.32.2;", "allow 127.0.0.1;", "deny all;"]
+    assert "listen 7681;" in conf and "proxy_pass http://127.0.0.1:7682;" in conf
+    config = yaml.safe_load((APP / "config.yaml").read_text())
+    assert config["ingress_port"] == 7681
+    assert "/usr/sbin/nginx ixr," in (APP / "apparmor.txt").read_text()
+    assert "COPY rootfs/etc/ha-ingress/nginx.conf" in (APP / "Dockerfile").read_text()

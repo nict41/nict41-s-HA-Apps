@@ -39,6 +39,7 @@ RUN apk upgrade --no-cache && apk add --no-cache \
     ripgrep \
     p7zip \
     socat \
+    nginx \
     && update-ca-certificates
 
 # Install ttyd static binary (avoids libwebsockets issues).
@@ -128,6 +129,10 @@ COPY rootfs/root/.bashrc /root/.bashrc
 # OS update, restart) and a boot-time configurator that wires it into the Claude
 # Code settings from the app options. Shipped as static rootfs scripts and made
 # executable so they run under the AppArmor profile (/usr/local/** is ixr).
+# Ingress-only gate: nginx on the ingress port answers only HA's ingress proxy,
+# ttyd itself listens on loopback (see rootfs/etc/ha-ingress/nginx.conf).
+COPY rootfs/etc/ha-ingress/nginx.conf /etc/ha-ingress/nginx.conf
+
 COPY rootfs/usr/local/bin/ha-privileged-guard.sh /usr/local/bin/ha-privileged-guard.sh
 COPY rootfs/usr/local/bin/ha-guard-configure.sh /usr/local/bin/ha-guard-configure.sh
 RUN chmod +x /usr/local/bin/ha-privileged-guard.sh /usr/local/bin/ha-guard-configure.sh
@@ -410,7 +415,9 @@ CMD ["/bin/bash", "-c", "\
   fi && \
   { bash /usr/local/bin/ha-server-remote-control.sh start \"$WORK_DIR\" || echo '[WARN] Remote Control server failed to launch'; } && \
   cd \"$WORK_DIR\" && \
-  { ttyd --port 7681 --writable --ping-interval 30 --max-clients 5 \
+  mkdir -p /tmp/nginx && \
+  { nginx -c /etc/ha-ingress/nginx.conf -e stderr || echo '[ERROR] Ingress gate (nginx) failed to start: the terminal will not be reachable'; } && \
+  { ttyd --port 7682 --interface lo --writable --ping-interval 30 --max-clients 5 \
     -t fontSize=$FONT_SIZE \
     -t fontFamily=Monaco,Consolas,monospace \
     -t scrollback=20000 \
