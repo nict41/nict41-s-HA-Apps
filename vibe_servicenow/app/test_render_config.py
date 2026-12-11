@@ -84,8 +84,13 @@ def test_main_writes_file(tmp_path):
     assert tomllib.loads(out.read_text())["mcp_servers"][0]["name"] == "servicenow"
 
 
-def test_config_validates_against_pinned_vibe():
+def test_config_validates_against_pinned_vibe(tmp_path, monkeypatch):
+    # Keep Vibe away from any real ~/.vibe on the machine running the tests.
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "vibe-home"))
     schema = pytest.importorskip("vibe.core.config.vibe_schema")
+    harness = pytest.importorskip("vibe.core.config.harness_files._harness_manager")
+    # Vibe sets this up at start-up; validating the config loads the system prompt through it.
+    harness.init_harness_files_manager()
     for options in ({}, {"allow_delete": False, "enable_local_tools": True, "model": "x"}):
         cfg = schema.VibeConfigSchema.model_validate(load(options))
         server = cfg.mcp_servers[0]
