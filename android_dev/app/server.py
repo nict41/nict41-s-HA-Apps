@@ -35,7 +35,7 @@ gradle_run only starts a job: call job_wait (returns as soon as it finishes; cal
 Each job also writes /share/android_dev/jobs/<job_id>.json when it starts and ends (state, returncode, last 40 log lines): with /share mounted you can wait on that file instead.
 Phone: pair once with adb_pair (the pairing port and code), then adb_connect (a different port, which can change).
 Then install_apk, launch, logcat, screenshot, ui_dump, adb_pull, adb_push (test files from /share/android_dev/testdata), tap_text (tap by visible text: prefer it to tap), tap, swipe, input_text, key_event. adb_shell runs on the phone.
-input_text is ASCII only, and a literal %s types a space.
+input_text is ASCII only, and a literal %s types a space. It types 5 letters at a time with short pauses, so the on-screen keyboard keeps up.
 Release signing: keystore_create once, then pass signing_keystore to gradle_run and read the ANDROID_SIGNING_* variables in signingConfigs. Keystores cannot be overwritten or exported.
 Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-s-HA-Apps/android_dev.
 ESP32 firmware (PlatformIO 6.2.0): pio_run(path, environment, targets) takes the project's ABSOLUTE path (it must contain platformio.ini) under an allowed root: {', '.join(str(root) for root in PIO_ROOTS)}.
@@ -324,7 +324,7 @@ async def swipe(x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300, devi
 
 @tool("Type text into the focused Android field.")
 async def input_text(text: str, device: str | None = None) -> list:
-    return text_result(await asyncio.to_thread(adb.device_run, device, ["shell", "input", "text", adb.input_escape(text)]))
+    return text_result(await asyncio.to_thread(adb.type_text, device, text))
 
 
 @tool("Send an Android key event by key code or documented key name.")

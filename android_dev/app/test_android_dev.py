@@ -314,10 +314,20 @@ def test_input_text_escape():
 
 
 def test_input_text_passes_escaped_value_as_argv(monkeypatch):
-    captured = {}
-    monkeypatch.setattr(adb, "device_run", lambda device, args, *rest: captured.update(args=args) or "OK")
-    asyncio.run(server.input_text("hello world; $(id)"))
-    assert captured["args"] == ["shell", "input", "text", "hello%sworld\\;%s\\$\\(id\\)"]
+    calls = []
+    monkeypatch.setattr(adb, "device_run", lambda device, args, *rest: calls.append(args) or "OK")
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    asyncio.run(server.input_text("hi; $(id)"))
+    assert calls == [["shell", "input", "text", r"hi\;%s\$"], ["shell", "input", "text", r"\(id\)"]]
+
+
+def test_input_text_types_in_short_chunks(monkeypatch):
+    calls = []
+    monkeypatch.setattr(adb, "device_run", lambda device, args, *rest: calls.append(args) or "")
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    adb.type_text(None, "Cheung%sChau; x")
+    assert all(c[:3] == ["shell", "input", "text"] for c in calls)
+    assert [c[3] for c in calls] == ["Cheun", "g%sCha", r"u\;%sx"]
 
 
 def test_keystore_no_overwrite_and_password_not_returned_or_argv(tmp_path, monkeypatch):
