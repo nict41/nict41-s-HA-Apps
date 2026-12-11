@@ -1097,3 +1097,20 @@ def test_send_tubes_sends_only_the_changed_area():
         assert await pusher.send_tubes(payloads, needed_mask=1 << 5) == [3, 5]
         assert [r[2:6] for r in clock.batches[-1]] == [(0, 0, TUBE_W, TUBE_H)] * 2
     _run(_with_fake_clock(FakeClock(batch=True), check))
+
+
+@pytestmark_pil
+def test_flip_clocks_get_whole_tubes_for_top_half_changes_and_batches_of_one():
+    async def check(pusher, clock):
+        payloads = [_flat_payload(i) for i in range(TUBE_COUNT)]
+        await pusher.send_tubes(payloads)
+        # bottom half: still only the changed box, in a batch of one the clock holds
+        payloads[1] = _with_box(payloads[1], 10, 150, 20, 10)
+        assert await pusher.send_tubes(payloads) == [1]
+        assert [(r[0], r[2:6]) for r in clock.batches[-1]] == [(1, (10, 150, 20, 10))]
+        # touching the top half (rows above 120): the whole tube, so the clock keeps it for its flip
+        payloads[2] = _with_box(payloads[2], 10, 100, 20, 30)
+        assert await pusher.send_tubes(payloads) == [2]
+        assert [(r[0], r[2:6]) for r in clock.batches[-1]] == [(2, (0, 0, TUBE_W, TUBE_H))]
+        assert clock.posts == []
+    _run(_with_fake_clock(FakeClock(batch=True, held=65000, transitions=("wipe", "cascade", "flip")), check))
