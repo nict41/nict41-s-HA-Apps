@@ -393,3 +393,51 @@ def test_job_wait_returns_when_job_finishes(monkeypatch):
 def test_job_wait_rejects_bad_timeout():
     with pytest.raises(server.ToolError, match="timeout_seconds"):
         asyncio.run(server.job_wait("abcdef123456", 0))
+
+
+def test_job_writes_state_file_with_tail(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "JOBS", tmp_path / "jobs"); (tmp_path / "jobs").mkdir()
+    monkeypatch.setattr(jobs, "JOB_STATES", tmp_path / "states")
+    record = {"id": "abcdef123456", "state": "queued", "started": time.time(), "process": None}
+    jobs._run_job("abcdef123456", [sys.executable, "-c", "print('BUILD SUCCESSFUL')"], str(tmp_path), os.environ.copy(), 30, record)
+    info = json.loads((tmp_path / "states" / "abcdef123456.json").read_text())
+    assert info["state"] == "succeeded" and info["returncode"] == 0 and info["log_tail"][-1] == "BUILD SUCCESSFUL"
+
+
+DUMP = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">
+<node text="" content-desc="" enabled="true" bounds="[0,0][1080,2400]">
+<node text="4 ways to go" content-desc="" enabled="true" bounds="[42,620][500,700]" />
+<node text="Best" content-desc="" enabled="true" bounds="[820,620][1000,700]" />
+<node text="" content-desc="Bigger map" enabled="true" bounds="[900,1100][1000,1200]" />
+<node text="Find journeys" content-desc="" enabled="false" bounds="[70,1150][700,1280]" />
+</node></hierarchy>"""
+
+
+def test_find_nodes_matches_text_and_description():
+    found, seen = adb.find_nodes(DUMP, "best")
+    assert found == [{"label": "Best", "x": 910, "y": 660, "enabled": True}]
+    assert adb.find_nodes(DUMP, "bigger map", exact=True)[0][0]["x"] == 950
+    assert "4 ways to go" in seen
+
+
+def test_tap_text_skips_disabled_and_reports_visible(monkeypatch):
+    taps = []
+    monkeypatch.setattr(adb, "_dump", lambda device: DUMP)
+    monkeypatch.setattr(adb, "device_run", lambda device, args, *a, **k: taps.append(args) or "")
+    out = adb.tap_text(None, "Find journeys", wait_seconds=0)
+    assert "error" in out and "Best" in out["visible"] and taps == []
+    out = adb.tap_text(None, "ways", wait_seconds=0)
+    assert out["tapped"] == "4 ways to go" and taps[-1] == ["shell", "input", "tap", "271", "660"]
+
+
+def test_adb_push_only_from_testdata_to_safe_dirs(tmp_path, monkeypatch):
+    monkeypatch.setattr(adb, "TESTDATA", tmp_path)
+    (tmp_path / "replay.txt").write_text("22.28,114.15,5\n")
+    calls = []
+    monkeypatch.setattr(adb, "target_args", lambda device=None: ["-s", "emu:5555"])
+    monkeypatch.setattr(adb.subprocess, "run", lambda args, **k: calls.append(args) or subprocess.CompletedProcess(args, 0, "", ""))
+    out = adb.push("replay.txt", "/data/local/tmp/replay.txt")
+    assert out["to"] == "/data/local/tmp/replay.txt" and calls[-1][-2:] == [str(tmp_path / "replay.txt"), "/data/local/tmp/replay.txt"]
+    for local, remote in [("../etc/passwd", "/data/local/tmp/x"), ("replay.txt", "/system/bin/sh"), ("replay.txt", "/data/local/tmp/../x"), ("missing.txt", "/sdcard/x"), ("replay.txt", "/sdcard/")]:
+        with pytest.raises(ValueError):
+            adb.push(local, remote)

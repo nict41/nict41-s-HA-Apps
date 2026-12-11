@@ -32,8 +32,9 @@ Projects are in /share/android_dev/projects/<name>. If your own container mounts
 New project: write settings.gradle.kts and the build files, then call gradle_wrapper, then gradle_run.
 Known good: AGP 9.5.0 with its built-in Kotlin, compileSdk 36, Gradle 9.8.2, JDK 21.
 gradle_run only starts a job: call job_wait (returns as soon as it finishes; call again if it is still running), then use list_artifacts.
+Each job also writes /share/android_dev/jobs/<job_id>.json when it starts and ends (state, returncode, last 40 log lines): with /share mounted you can wait on that file instead.
 Phone: pair once with adb_pair (the pairing port and code), then adb_connect (a different port, which can change).
-Then install_apk, launch, logcat, screenshot, ui_dump, tap, swipe, input_text, key_event. adb_shell runs on the phone.
+Then install_apk, launch, logcat, screenshot, ui_dump, adb_pull, adb_push (test files from /share/android_dev/testdata), tap_text (tap by visible text: prefer it to tap), tap, swipe, input_text, key_event. adb_shell runs on the phone.
 input_text is ASCII only, and a literal %s types a space.
 Release signing: keystore_create once, then pass signing_keystore to gradle_run and read the ANDROID_SIGNING_* variables in signingConfigs. Keystores cannot be overwritten or exported.
 Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-s-HA-Apps/android_dev.
@@ -156,8 +157,10 @@ async def job_status(job_id: str, tail_lines: int = 100) -> list:
     return text_result(jobs.status(job_id, tail_lines))
 
 
-@tool("Wait for a build job to finish (or timeout_seconds, at most 290) and return its state and log tail. Use instead of polling job_status.")
-async def job_wait(job_id: str, timeout_seconds: int = 240, tail_lines: int = 60) -> list:
+@tool("Wait for a build job to finish (or timeout_seconds, at most 290) and return its state and log tail. Some clients give up on a "
+      "tool call after about a minute, so the default is 45 s: call again if it is still running. A client that mounts /share can "
+      "instead wait for /share/android_dev/jobs/<job_id>.json to show a state other than running.")
+async def job_wait(job_id: str, timeout_seconds: int = 45, tail_lines: int = 60) -> list:
     if not 1 <= timeout_seconds <= 290: raise ValueError("timeout_seconds must be 1..290")
     deadline = asyncio.get_running_loop().time() + timeout_seconds
     while True:
@@ -268,12 +271,19 @@ async def logcat(device: str | None = None, lines: int = 300, package: str | Non
 @tool("Save a full-resolution phone screenshot and return a preview image resized to at most 1280 pixels.")
 async def screenshot(device: str | None = None) -> list:
     result = await asyncio.to_thread(adb.screenshot, device)
-    return [TextContent(type="text", text=f"Screenshot: {result['path']}"), ImageContent(type="image", data=result["data"], mime_type="image/png")]
+    size = f" ({result['width']}x{result['height']} device px; multiply preview coordinates by {result['scale']} for tap)" if result.get("scale") else ""
+    return [TextContent(type="text", text=f"Screenshot: {result['path']}{size}"), ImageContent(type="image", data=result["data"], mime_type="image/png")]
 
 
 @tool("Copy a file off the device into /share/android_dev/pulls and return its path. Give package to read a debuggable app's private file (a relative path is inside its data directory, e.g. files/debug.log). Up to 200 MB.")
 async def adb_pull(remote_path: str, package: str | None = None, device: str | None = None) -> list:
     return text_result(await asyncio.to_thread(adb.pull, remote_path, device, package))
+
+
+@tool("Copy a file from /share/android_dev/testdata (a name relative to it, or an absolute path inside it) onto the device, "
+      "to a file under /data/local/tmp/ or /sdcard/. For test inputs such as GPS replay scripts. Up to 50 MB.")
+async def adb_push(local_path: str, remote_path: str, device: str | None = None) -> list:
+    return text_result(await asyncio.to_thread(adb.push, local_path, remote_path, device))
 
 
 @tool("Return bounded uiautomator XML for the phone's current screen.")
@@ -291,7 +301,17 @@ async def ui_dump(device: str | None = None) -> list:
     return text_result(await asyncio.to_thread(capture))
 
 
-@tool("Tap screen coordinates.")
+@tool("Tap the on-screen element whose text or content description matches (case-insensitive; exact=False matches a part). "
+      "Waits up to wait_seconds for it to appear and be enabled, then taps its centre; index picks among several matches. "
+      "long=True long-presses. Returns what it tapped, or the visible texts if nothing matched.")
+async def tap_text(text: str, exact: bool = False, index: int = 0, wait_seconds: int = 10, long: bool = False, device: str | None = None) -> list:
+    if not text.strip() or len(text) > 200: raise ValueError("text must be 1..200 characters")
+    if not 0 <= wait_seconds <= 60: raise ValueError("wait_seconds must be 0..60")
+    if not 0 <= index <= 50: raise ValueError("index must be 0..50")
+    return text_result(await asyncio.to_thread(adb.tap_text, device, text, exact, index, wait_seconds, long))
+
+
+@tool("Tap screen coordinates (device pixels: screenshot previews are scaled, see the scale in the screenshot result).")
 async def tap(x: int, y: int, device: str | None = None) -> list:
     return text_result(await asyncio.to_thread(adb.device_run, device, ["shell", "input", "tap", str(x), str(y)]))
 
