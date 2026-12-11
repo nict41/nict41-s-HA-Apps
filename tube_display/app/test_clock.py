@@ -1042,3 +1042,58 @@ def test_batch_upload_uses_the_record_cache(tmp_path):
         assert all(_decode_record(r) == payloads[r[0]] for r in recs[-6:])
     import pytest as _pytest
     _run(_with_fake_clock(FakeClock(batch=True), lambda p, c: check(p, c, _pytest.MonkeyPatch())))
+
+
+# ----------------------------------------------------------------------
+# partial updates: only the changed area of a tube is sent
+# ----------------------------------------------------------------------
+
+def _with_box(data: bytes, x: int, y: int, w: int, h: int, px: bytes = b"\xf8\x00") -> bytes:
+    """A tube picture with a w x h box of one colour at (x, y)."""
+    out = bytearray(data)
+    for r in range(h):
+        off = ((y + r) * TUBE_W + x) * 2
+        out[off:off + w * 2] = px * w
+    return bytes(out)
+
+
+def test_changed_rect_finds_the_smallest_box():
+    from clock import changed_rect
+    base = bytes(TUBE_W * TUBE_H * 2)
+    assert changed_rect(base, base) is None
+    assert changed_rect(None, base) == (0, 0, TUBE_W, TUBE_H)
+    assert changed_rect(base[:10], base) == (0, 0, TUBE_W, TUBE_H)
+    assert changed_rect(base, _with_box(base, 10, 20, 30, 5)) == (10, 20, 30, 5)
+    # single pixels at the edges, and a difference in only the low byte of a pixel
+    assert changed_rect(base, _with_box(base, 0, 0, 1, 1)) == (0, 0, 1, 1)
+    assert changed_rect(base, _with_box(base, TUBE_W - 1, TUBE_H - 1, 1, 1)) == (TUBE_W - 1, TUBE_H - 1, 1, 1)
+    assert changed_rect(base, _with_box(base, 7, 3, 1, 1, b"\x00\x01")) == (7, 3, 1, 1)
+    two = _with_box(_with_box(base, 5, 10, 2, 2), 100, 200, 3, 1)
+    assert changed_rect(base, two) == (5, 10, 98, 191)
+
+
+@pytestmark_pil
+def test_send_tubes_sends_only_the_changed_area():
+    async def check(pusher, clock):
+        payloads = [_flat_payload(i) for i in range(TUBE_COUNT)]
+        await pusher.send_tubes(payloads)
+        # two tubes change a little: one batch with just those boxes
+        payloads[1] = _with_box(payloads[1], 10, 100, 40, 20)
+        payloads[4] = _with_box(payloads[4], 0, 0, TUBE_W, 8)
+        assert await pusher.send_tubes(payloads) == [1, 4]
+        recs = clock.batches[-1]
+        assert [(r[0], r[2:6]) for r in recs] == [(1, (10, 100, 40, 20)), (4, (0, 0, TUBE_W, 8))]
+        assert _decode_record(recs[0]) == b"\xf8\x00" * 40 * 20
+        # recorded: the same pictures again send nothing
+        assert await pusher.send_tubes(payloads) == []
+        # one tube alone goes as a single rect upload
+        payloads[2] = _with_box(payloads[2], 50, 60, 5, 5)
+        assert await pusher.send_tubes(payloads) == [2]
+        p = clock.posts[-1][1]
+        assert (p["tube"], p["x"], p["y"], p["w"], p["h"]) == ("2", "50", "60", "5", "5")
+        # a big change, or a tube the clock asked for, goes whole
+        payloads[3] = _with_box(payloads[3], 0, 0, TUBE_W, 200)
+        payloads[5] = _with_box(payloads[5], 1, 1, 2, 2)
+        assert await pusher.send_tubes(payloads, needed_mask=1 << 5) == [3, 5]
+        assert [r[2:6] for r in clock.batches[-1]] == [(0, 0, TUBE_W, TUBE_H)] * 2
+    _run(_with_fake_clock(FakeClock(batch=True), check))
