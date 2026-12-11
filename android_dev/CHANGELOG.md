@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- `tap_text` now prefers an exact text match over a partial one, so "Not sure" taps the "Not sure" button rather than a chip that merely contains those words.
+
 ## 0.2.6
 
 - Each build now writes `/share/android_dev/jobs/<job_id>.json` when it starts and when it ends (state, return code, times, last 40 log lines, secrets already redacted). An agent that mounts `/share` can wait for that file in the background instead of calling `job_status` over and over.

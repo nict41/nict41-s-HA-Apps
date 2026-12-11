@@ -441,3 +441,12 @@ def test_adb_push_only_from_testdata_to_safe_dirs(tmp_path, monkeypatch):
     for local, remote in [("../etc/passwd", "/data/local/tmp/x"), ("replay.txt", "/system/bin/sh"), ("replay.txt", "/data/local/tmp/../x"), ("missing.txt", "/sdcard/x"), ("replay.txt", "/sdcard/")]:
         with pytest.raises(ValueError):
             adb.push(local, remote)
+
+
+def test_tap_text_prefers_an_exact_match(monkeypatch):
+    dump = """<hierarchy><node text="" content-desc="Starting on not sure: change" enabled="true" bounds="[0,100][400,200]" />
+<node text="Not sure" content-desc="" enabled="true" bounds="[600,1900][900,2000]" /></hierarchy>"""
+    taps = []
+    monkeypatch.setattr(adb, "_dump", lambda device: dump)
+    monkeypatch.setattr(adb, "device_run", lambda device, args, *a, **k: taps.append(args) or "")
+    assert adb.tap_text(None, "Not sure", wait_seconds=0)["tapped"] == "Not sure"
