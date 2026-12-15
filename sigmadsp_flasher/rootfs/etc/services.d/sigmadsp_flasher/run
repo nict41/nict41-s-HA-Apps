@@ -1,0 +1,28 @@
+#!/usr/bin/with-contenv bashio
+
+export ADAPTER="$(bashio::config 'adapter')"
+export I2C_BUS="$(bashio::config 'i2c_bus')"
+export FTDI_URL="$(bashio::config 'ftdi_url')"
+export I2C_FREQUENCY="$(bashio::config 'i2c_frequency')"
+export EEPROM_ADDRESS="$(bashio::config 'eeprom_address')"
+export EEPROM_SIZE="$(bashio::config 'eeprom_size')"
+export EEPROM_PAGE_SIZE="$(bashio::config 'eeprom_page_size')"
+export EEPROM_ADDR_WIDTH="$(bashio::config 'eeprom_addr_width')"
+export ALLOW_WRITE="$(bashio::config 'allow_write')"
+export LOG_LEVEL="$(bashio::config 'log_level')"
+export DATA_DIR="/share/sigmadsp"
+
+mkdir -p "${DATA_DIR}/images" "${DATA_DIR}/backups"
+
+bashio::log.info "Adapter: ${ADAPTER}, EEPROM at ${EEPROM_ADDRESS} (${EEPROM_SIZE} bytes)"
+if bashio::var.false "${ALLOW_WRITE}"; then
+  bashio::log.warning "Writing is disabled - turn on 'allow_write' to flash"
+fi
+
+cd /app || bashio::exit.nok "cannot enter /app"
+
+exec python3 -m uvicorn main:app \
+  --host 0.0.0.0 \
+  --port 8000 \
+  --proxy-headers \
+  --forwarded-allow-ips=127.0.0.1,::1
