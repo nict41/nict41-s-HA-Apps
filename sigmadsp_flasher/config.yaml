@@ -1,0 +1,52 @@
+name: "SigmaDSP Flasher"
+version: "0.1.0"
+slug: "sigmadsp_flasher"
+description: "Flash a self-boot firmware image to an ADAU145x SigmaDSP boot EEPROM over USB or native I2C"
+url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/sigmadsp_flasher"
+arch:
+  - aarch64
+  - amd64
+init: false
+homeassistant_api: true
+panel_admin: false
+startup: services
+ingress: true
+ingress_port: 8000
+panel_icon: mdi:chip
+panel_title: "SigmaDSP Flasher"
+# /share holds the image library and the EEPROM backups, so they survive
+# add-on updates and can be dropped in over Samba or scp.
+map:
+  - share:rw
+# usb gives access to an FT232H / CH341A dongle; i2c is only needed when
+# flashing from the host's own bus (a Pi's GPIO header).
+usb: true
+devices:
+  - /dev/i2c-1
+options:
+  adapter: "mock"
+  i2c_bus: "/dev/i2c-1"
+  ftdi_url: "ftdi:///1"
+  i2c_frequency: 100000
+  eeprom_address: "0x50"
+  eeprom_size: 65536
+  eeprom_page_size: 128
+  eeprom_addr_width: 2
+  allow_write: false
+  log_level: "info"
+schema:
+  # mock touches no hardware at all - it is the safe default and lets the
+  # whole flash-and-verify path be exercised before anything is wired up.
+  adapter: "list(mock|linux_i2c|ftdi)"
+  i2c_bus: str
+  ftdi_url: str
+  i2c_frequency: int(10000,400000)
+  eeprom_address: str
+  eeprom_size: int(256,1048576)
+  eeprom_page_size: int(8,256)
+  eeprom_addr_width: int(1,2)
+  # Deliberately off by default: a wrong image here means a DSP that will
+  # not boot, and in a live rig a half-written image can put full-range
+  # signal where it does not belong.
+  allow_write: bool
+  log_level: "list(debug|info|warning|error)"

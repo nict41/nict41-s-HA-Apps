@@ -53,6 +53,7 @@ hardware before installing.
 | <img src="camera_share/icon.png" width="56" height="56" alt=""><br>**[Camera Share](./camera_share)** | Shares one camera as a read-only public web page, with a single connection to Home Assistant however many people watch. Built for the Elegoo Centauri Carbon 2 chamber camera.<br><sub>`aarch64`, `amd64`</sub> |
 | <img src="cpu_governor/icon.png" width="56" height="56" alt=""><br>**[CPU Performance Governor](./cpu_governor)** | Sets the host CPU's scaling governor (`performance` by default) and re-applies it on every boot. Written for an Intel N100 host.<br><sub>`aarch64`, `amd64`</sub> |
 | <img src="nas1_usb_watcher/icon.png" width="56" height="56" alt=""><br>**[NAS1 USB Link Watcher](./nas1_usb_watcher)** | Raises an MQTT problem sensor when a USB drive's data link drops. Written for one specific flaky drive enclosure.<br><sub>`aarch64`, `amd64`</sub> |
+| <img src="sigmadsp_flasher/icon.png" width="56" height="56" alt=""><br>**[SigmaDSP Flasher](./sigmadsp_flasher)** | Flashes a self-boot firmware image to an ADAU145x SigmaDSP boot EEPROM, with backup, read-back verification and rollback. Needs an FT232H or similar USB-I²C dongle.<br><sub>`aarch64`, `amd64`</sub> |
 
 ## Support
 

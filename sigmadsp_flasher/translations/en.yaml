@@ -1,0 +1,47 @@
+configuration:
+  adapter:
+    name: I2C adapter
+    description: >-
+      How to reach the EEPROM. "mock" touches no hardware and is safe for
+      trying the interface out. "ftdi" is a USB FT232H dongle. "linux_i2c"
+      is the host's own bus, for a Pi wired to the programming header.
+  i2c_bus:
+    name: I2C bus device
+    description: Which /dev/i2c-N to use when the adapter is "linux_i2c".
+  ftdi_url:
+    name: FTDI device URL
+    description: >-
+      pyftdi URL for the dongle, usually ftdi:///1. Use ftdi:///? in the logs
+      to list what is attached.
+  i2c_frequency:
+    name: I2C clock (Hz)
+    description: >-
+      100000 is safe on long or unterminated wiring. Raise it only if the
+      flash is reliable but slow.
+  eeprom_address:
+    name: EEPROM I2C address
+    description: >-
+      Usually 0x50. Check your board's schematic - the DSP sits on the same
+      bus and must not be written by mistake.
+  eeprom_size:
+    name: EEPROM size (bytes)
+    description: >-
+      Total capacity. A 24LC512 is 65536. An image larger than this is
+      refused rather than truncated.
+  eeprom_page_size:
+    name: EEPROM page size (bytes)
+    description: >-
+      From the device datasheet. Too large and writes wrap within a page,
+      silently corrupting the image.
+  eeprom_addr_width:
+    name: Address width (bytes)
+    description: >-
+      2 for 24LC32 and larger. 1 for the small 24C01-24C16 parts.
+  allow_write:
+    name: Allow writing
+    description: >-
+      Off by default. With this off the add-on can probe, dump and back up
+      but never writes to the device.
+  log_level:
+    name: Log level
+    description: Verbosity of the add-on log.
