@@ -37,7 +37,8 @@ def test_status_and_index():
             assert (await resp.json()) == {"status": "Busy"}
             resp = await client.get("/")
             assert resp.status == 200
-            assert "websockify" in await resp.text()
+            # noVNC resolves its path against novnc/vnc.html: must go up one level.
+            assert 'encodeURIComponent("../websockify")' in await resp.text()
         finally:
             await client.close()
     run(go())
