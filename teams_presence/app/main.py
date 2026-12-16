@@ -154,6 +154,7 @@ class Reader:
         self.last_found = time.monotonic()
         self.last_reload = time.monotonic()
         self._last_labels: list[str] | None = None
+        self._last_call: tuple | None = None
         self._last_url_kind = ""
 
     def status(self) -> dict:
@@ -164,6 +165,8 @@ class Reader:
             "signed_in": p.signed_in,
             "in_call": p.in_call,
             "out_of_office": p.out_of_office,
+            "ringing": p.ringing,
+            "caller": p.caller,
             "updated": self.updated,
         }
 
@@ -184,6 +187,17 @@ class Reader:
                 log.warning("No status found in labels: %s", labels)
             else:
                 log.debug("Labels (%s): %s", (page or {}).get("source"), labels)
+
+        # Call-capture log: what the page shows around a call, so detection can be checked
+        # against a real incoming call (and fixed if Teams labels it differently).
+        call = (page or {}).get("call") or {}
+        snapshot = (bool(call.get("found")), tuple(call.get("strings") or []), tuple(call.get("hints") or []))
+        if snapshot != self._last_call:
+            self._last_call = snapshot
+            if snapshot[0] or snapshot[2]:
+                log.info("Call capture: found=%s strings=%s hints=%s", *snapshot)
+        if new.ringing != self.presence.ringing or new.caller != self.presence.caller:
+            log.info("Ringing: %s%s", "yes" if new.ringing else "no", f" ({new.caller})" if new.caller else "")
 
         now = time.monotonic()
         if new.signed_in is not None:

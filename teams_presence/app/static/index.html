@@ -41,7 +41,9 @@
     try {
       const r = await fetch("api/status", {cache: "no-store"});
       const s = await r.json();
-      document.getElementById("status").textContent = s.status + (s.out_of_office ? " · Out of office" : "");
+      document.getElementById("status").textContent = s.ringing
+        ? "Incoming call" + (s.caller ? " from " + s.caller : "")
+        : s.status + (s.out_of_office ? " · Out of office" : "");
       document.getElementById("dot").className = "dot " + s.availability;
       document.getElementById("detail").textContent =
         s.updated ? "Last read " + new Date(s.updated * 1000).toLocaleTimeString() : "";
