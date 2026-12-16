@@ -49,6 +49,7 @@ def make_app(
             log.warning("Browser view not ready: %s", err)
             await ws.close(message=b"browser view not ready")
             return ws
+        log.info("Browser view opened")
 
         async def to_browser() -> None:
             try:
@@ -71,6 +72,7 @@ def make_app(
         finally:
             pump.cancel()
             writer.close()
+            log.info("Browser view closed")
         return ws
 
     app = web.Application(middlewares=[gate])

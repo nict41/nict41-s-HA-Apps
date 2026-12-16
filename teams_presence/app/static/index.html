@@ -31,12 +31,11 @@
 </header>
 <iframe id="view" title="Teams browser"></iframe>
 <script>
-  // noVNC builds its WebSocket address from the site root, so give it the
-  // full ingress path to this app's /websockify.
-  const base = location.pathname.replace(/\/+$/, "");
-  const path = (base + "/websockify").replace(/^\/+/, "");
+  // noVNC 1.6 resolves `path` against its own page (novnc/vnc.html), so
+  // "../websockify" reaches this app's /websockify under the ingress prefix.
   document.getElementById("view").src =
-    "novnc/vnc.html?autoconnect=true&reconnect=true&resize=scale&show_dot=true&path=" + encodeURIComponent(path);
+    "novnc/vnc.html?autoconnect=true&reconnect=true&resize=scale&show_dot=true&path=" +
+    encodeURIComponent("../websockify");
 
   async function refresh() {
     try {
