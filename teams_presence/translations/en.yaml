@@ -1,0 +1,13 @@
+configuration:
+  teams_url:
+    name: Teams address
+    description: The page the browser opens. Leave as is unless your company uses a different Teams address.
+  poll_seconds:
+    name: Check every (seconds)
+    description: How often your status is read from the page.
+  reload_hours:
+    name: Reload Teams every (hours)
+    description: Reload the Teams page this often to keep it healthy. 0 turns it off. Never reloads while you are on the sign-in page.
+  debug:
+    name: Debug logging
+    description: Log what the app finds on the page each time it changes.

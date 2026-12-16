@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teams Presence</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f5f7; --fg: #1c1e21; --muted: #5f6368; --card: #fff; --line: #dadce0; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111318; --fg: #e8eaed; --muted: #9aa0a6; --card: #1c1f26; --line: #33363d; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 16px;
+    background: var(--card); border-bottom: 1px solid var(--line); }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: #9aa0a6; flex: none; }
+  .Available { background: #6bb700; } .Busy { background: #c4314b; } .DoNotDisturb { background: #c4314b; }
+  .Away, .BeRightBack { background: #f8d22a; } .Offline { background: #8a8886; }
+  #status { font-weight: 600; font-size: 16px; }
+  .meta { color: var(--muted); }
+  #hint { flex-basis: 100%; color: var(--muted); }
+  iframe { flex: 1; width: 100%; border: 0; background: #000; }
+</style>
+</head>
+<body>
+<header>
+  <span id="dot" class="dot"></span>
+  <span id="status">Starting…</span>
+  <span id="detail" class="meta"></span>
+  <span id="hint"></span>
+</header>
+<iframe id="view" title="Teams browser"></iframe>
+<script>
+  // noVNC builds its WebSocket address from the site root, so give it the
+  // full ingress path to this app's /websockify.
+  const base = location.pathname.replace(/\/+$/, "");
+  const path = (base + "/websockify").replace(/^\/+/, "");
+  document.getElementById("view").src =
+    "novnc/vnc.html?autoconnect=true&reconnect=true&resize=scale&show_dot=true&path=" + encodeURIComponent(path);
+
+  async function refresh() {
+    try {
+      const r = await fetch("api/status", {cache: "no-store"});
+      const s = await r.json();
+      document.getElementById("status").textContent = s.status;
+      document.getElementById("dot").className = "dot " + s.availability;
+      document.getElementById("detail").textContent =
+        s.updated ? "Last read " + new Date(s.updated * 1000).toLocaleTimeString() : "";
+      document.getElementById("hint").textContent =
+        s.signed_in === false ? "Sign in to Teams in the browser below. Tick \"Stay signed in\" when asked."
+        : s.signed_in === null ? "Waiting for Teams to load. If it shows a sign-in or choice screen, use the browser below."
+        : "Signed in. You can leave this page; the app keeps reading your status.";
+    } catch (e) {
+      document.getElementById("status").textContent = "App not responding";
+    }
+  }
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+</body>
+</html>
