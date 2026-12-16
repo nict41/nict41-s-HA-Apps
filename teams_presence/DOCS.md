@@ -75,7 +75,7 @@ The reader looks for that pop-up:
 
 1. It finds an **Accept** (or Answer) button, and the nearest container around it that also holds a **Decline** (or Reject) button.
 2. It requires that container, or one a few levels up, to mention a **call**. That way an "Accept / Decline" on a calendar invite isn't mistaken for a call.
-3. It widens to the whole pop-up and reads its text for the caller's name. It looks for "Incoming call from Jo Smith" or "Jo Smith is calling you"; otherwise it takes the first short line that isn't call wording.
+3. It widens to the whole pop-up and reads its text for the caller's name. It looks for "Incoming call from Jo Smith" or "Jo Smith is calling you"; then for a phone number (unsaved callers show as a number); otherwise it takes the first short line that isn't call or button wording (such as "More options" or "External").
 
 `binary_sensor.teams_ringing` is on while the pop-up is there, so it turns off when you answer, decline or miss the call on any device. With the default 2-second check, the start of a ring is caught within about 2 seconds.
 

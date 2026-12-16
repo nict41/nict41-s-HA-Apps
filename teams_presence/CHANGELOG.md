@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Caller fix: a call from an unsaved number now shows the number. It used to show a button label such as "More options".
+
 ## 0.2.0
 
 - New `binary_sensor.teams_ringing`: on while a Teams call is ringing, with a `caller` attribute when Teams shows the caller's name. It's detected from Teams' in-page incoming-call pop-up (Accept / Decline).

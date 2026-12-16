@@ -77,6 +77,13 @@ def test_parse_page():
         (["Jo Smith is calling you", "Accept", "Decline"], (True, "Jo Smith")),
         (["Incoming call", "Jo Smith", "Accept", "Decline"], (True, "Jo Smith")),
         (["Incoming call", "Accept", "Decline"], (True, "")),
+        # Shape of a real Teams toast for an unsaved number (fictional number).
+        (
+            ["Microsoft Teams", "More options", "Dismiss notification", "External unfamiliar",
+             "+44 7700 900123", "+447700900123", "Accept with audio", "Decline call"],
+            (True, "+44 7700 900123"),
+        ),
+        (["Microsoft Teams", "More options", "Jo Smith", "Accept", "Decline"], (True, "Jo Smith")),
     ],
 )
 def test_parse_call(strings, expected):
