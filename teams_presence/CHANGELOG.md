@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Fix "400: Bad Request" on the sidebar page: Home Assistant's security filter rejects `../` in a query string. The browser view now connects on noVNC's default path, so the page passes no path at all.
+
 ## 0.1.1
 
 - Fix the sidebar's browser view failing with "Failed to connect to server": noVNC 1.6 resolves its connection path relative to its own page, so it was asking for a path that does not exist.
