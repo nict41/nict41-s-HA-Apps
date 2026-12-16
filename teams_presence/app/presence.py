@@ -192,7 +192,13 @@ _CALLER_PATTERNS = [
     re.compile(r"^(.+?)\s+calling(?: you)?\b", re.I),
 ]
 # Strings in the call toast that are not the caller's name.
-_NOT_A_NAME = re.compile(r"incoming|\bcall|calling|accept|decline|answer|video|audio|ignore|mute|microsoft|teams|notification", re.I)
+_NOT_A_NAME = re.compile(
+    r"incoming|\bcall|calling|accept|decline|answer|video|audio|ignore|mute|microsoft|teams"
+    r"|notification|options|dismiss|close|external|unfamiliar|unknown|guest|transfer|forward",
+    re.I,
+)
+# A phone number: optional +, then 7 or more digits with spaces, dashes, dots or brackets.
+_PHONE = re.compile(r"^\+?[\d][\d\s().-]{5,}\d$")
 
 
 def parse_call(call: dict | None) -> tuple[bool, str]:
@@ -207,6 +213,11 @@ def parse_call(call: dict | None) -> tuple[bool, str]:
                 name = m.group(1).strip(" .,:;")
                 if name and not _NOT_A_NAME.search(name):
                     return True, name
+    # Teams shows unsaved callers as a phone number, often twice (spaced and plain):
+    # the first one is the readable one.
+    for text in strings:
+        if _PHONE.match(text) and sum(c.isdigit() for c in text) >= 7:
+            return True, text
     for text in strings:
         if 1 < len(text) <= 60 and not _NOT_A_NAME.search(text) and any(c.isalpha() for c in text):
             return True, text
