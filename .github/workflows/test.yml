@@ -24,6 +24,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Test the change selector
+        run: bash .github/scripts/test-select-matrix.sh
+
       - id: select
         name: Work out which apps changed
         env:
