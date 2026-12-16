@@ -85,6 +85,49 @@ PAGE_SCRIPT = r"""
       }
     });
   });
+  // Incoming call: Teams draws an in-page toast with Accept and Decline buttons. Find an Accept
+  // button whose nearby container also holds a Decline button and mentions a call.
+  const txt = e => ((e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '')).replace(/\s+/g, ' ').trim();
+  const isAccept = e => /\b(accept|answer)\b/i.test(txt(e));
+  const isDecline = e => /\b(decline|reject)\b/i.test(txt(e));
+  const btns = r => [...r.querySelectorAll('button, [role="button"]')];
+  out.call = {found: false, strings: [], hints: []};
+  for (const a of btns(document).filter(isAccept)) {
+    let box = a.parentElement;
+    for (let i = 0; box && i < 10; i++, box = box.parentElement) {
+      if (btns(box).some(isDecline)) break;
+    }
+    if (!box || !btns(box).some(isDecline)) continue;
+    // The buttons often sit in their own group; the words ("Incoming call from …") are a level or
+    // two up. Climb to the nearest container whose text or labels mention a call.
+    const deep = e => txt(e) + ' ' + [...e.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).join(' ');
+    for (let i = 0; box && i < 4 && !/call/i.test(deep(box)); i++) box = box.parentElement;
+    if (!box || box === document.body || !/call/i.test(deep(box))) continue;
+    out.call.found = true;
+    // Widen to the whole pop-up (caller name, "is calling you") but stop before the page itself.
+    for (let i = 0; i < 4; i++) {
+      if (box.matches('[role="dialog"], [role="alertdialog"], [role="alert"]')) break;
+      const up = box.parentElement;
+      if (!up || up === document.body || btns(up).length > 8 || txt(up).length > 400) break;
+      box = up;
+    }
+    const seen = new Set();
+    [box, ...box.querySelectorAll('[aria-label], [title], span, div, h1, h2, h3, p')].forEach(e => {
+      for (const v of [e.getAttribute('aria-label'), e.getAttribute('title'),
+                       e.children.length ? null : (e.textContent || '').trim()]) {
+        if (v && v.length < 120 && !seen.has(v) && seen.size < 25) { seen.add(v); out.call.strings.push(v); }
+      }
+    });
+    break;
+  }
+  // For the call-capture log: short labels in pop-ups and live regions that mention a call.
+  const hint = new Set();
+  document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="alert"], [aria-live], [data-tid*="toast"], [data-tid*="call"]')
+    .forEach(r => [r, ...r.querySelectorAll('[aria-label]')].forEach(e => {
+      const v = e.getAttribute('aria-label') || '';
+      if (/call|calling|accept|decline/i.test(v) && v.length < 120 && hint.size < 15) hint.add(v);
+    }));
+  out.call.hints = [...hint];
   return out;
 })()
 """
@@ -96,6 +139,8 @@ class Presence:
     availability: str  # one of AVAILABILITIES
     signed_in: bool | None  # None: cannot tell yet (page loading)
     out_of_office: bool = False
+    ringing: bool = False  # an incoming call is ringing
+    caller: str = ""  # who is calling, when Teams shows it
 
     @property
     def in_call(self) -> bool:
@@ -140,6 +185,34 @@ def is_out_of_office(labels: list[str]) -> bool:
     return any("out of office" in _normalise(label) for label in labels if label)
 
 
+_CALLER_PATTERNS = [
+    re.compile(r"incoming (?:video |audio |voice )?call from[:\s]+(.+)", re.I),
+    re.compile(r"call from[:\s]+(.+)", re.I),
+    re.compile(r"^(.+?)\s+is calling(?: you)?\b", re.I),
+    re.compile(r"^(.+?)\s+calling(?: you)?\b", re.I),
+]
+# Strings in the call toast that are not the caller's name.
+_NOT_A_NAME = re.compile(r"incoming|\bcall|calling|accept|decline|answer|video|audio|ignore|mute|microsoft|teams|notification", re.I)
+
+
+def parse_call(call: dict | None) -> tuple[bool, str]:
+    """(ringing, caller) from PAGE_SCRIPT's call block."""
+    if not call or not call.get("found"):
+        return False, ""
+    strings = [s.strip() for s in call.get("strings") or [] if s and s.strip()]
+    for text in strings:
+        for pattern in _CALLER_PATTERNS:
+            m = pattern.search(text)
+            if m:
+                name = m.group(1).strip(" .,:;")
+                if name and not _NOT_A_NAME.search(name):
+                    return True, name
+    for text in strings:
+        if 1 < len(text) <= 60 and not _NOT_A_NAME.search(text) and any(c.isalpha() for c in text):
+            return True, text
+    return True, ""
+
+
 def is_sign_in_page(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return any(host == h or host.endswith("." + h) for h in SIGN_IN_HOSTS)
@@ -163,4 +236,5 @@ def parse_page(page: dict | None) -> Presence:
     if found is None:
         return UNKNOWN
     status, availability = found
-    return Presence(status, availability, True, is_out_of_office(page.get("labels") or []))
+    ringing, caller = parse_call(page.get("call"))
+    return Presence(status, availability, True, is_out_of_office(page.get("labels") or []), ringing, caller)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- New `binary_sensor.teams_ringing`: on while a Teams call is ringing, with a `caller` attribute when Teams shows the caller's name. It's detected from Teams' in-page incoming-call pop-up (Accept / Decline).
+- Call-capture log: whenever the page shows anything call-like, the app logs its labels, so detection can be checked against a real call.
+- Default check interval is now 2 seconds, so a ring is caught quickly (existing installs keep their setting).
+- The sidebar page shows "Incoming call from …" while ringing.
+
 ## 0.1.3
 
 - Read the status from the word after "status" in Teams' profile label first. With automatic replies on, Teams shows "status Available, Out of office", which was read as Out of office.

@@ -32,6 +32,8 @@ def state_payload(p: Presence) -> str:
             "signed_in": "ON" if p.signed_in else "OFF",
             "in_call": "ON" if p.in_call else "OFF",
             "out_of_office": p.out_of_office,
+            "ringing": "ON" if p.ringing else "OFF",
+            "caller": p.caller,
         }
     )
 
@@ -72,6 +74,16 @@ def discovery_configs() -> dict[str, dict]:
             "default_entity_id": "binary_sensor.teams_in_call",
             "value_template": "{{ value_json.in_call }}",
             "icon": "mdi:phone-in-talk",
+        },
+        f"{DISCOVERY_PREFIX}/binary_sensor/{BASE}/ringing/config": {
+            **common,
+            "name": "Ringing",
+            "unique_id": "teams_presence_ringing",
+            "default_entity_id": "binary_sensor.teams_ringing",
+            "value_template": "{{ value_json.ringing }}",
+            "json_attributes_topic": STATE_TOPIC,
+            "json_attributes_template": "{{ {'caller': value_json.caller} | tojson }}",
+            "icon": "mdi:phone-ring",
         },
         f"{DISCOVERY_PREFIX}/binary_sensor/{BASE}/signed_in/config": {
             **common,

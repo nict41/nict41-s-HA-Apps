@@ -1,5 +1,5 @@
 name: "Teams Presence"
-version: "0.1.3"
+version: "0.2.0"
 slug: "teams_presence"
 description: "Your Microsoft Teams status in Home Assistant, read from Teams web - no Azure app registration"
 url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/teams_presence"
@@ -23,7 +23,7 @@ backup_exclude:
   - "chromium/*"
 options:
   teams_url: "https://teams.microsoft.com/v2/"
-  poll_seconds: 5
+  poll_seconds: 2
   reload_hours: 24
   debug: false
 schema:

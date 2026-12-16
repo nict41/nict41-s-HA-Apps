@@ -27,6 +27,7 @@ Nothing is installed on your work PC, and no tokens or app IDs are borrowed: it 
 | `sensor.teams_presence` | What Teams shows: Available, Busy, In a call, In a meeting, Presenting, Do not disturb, Focusing, Be right back, Away, Out of office, Offline, Signed out, Unknown |
 | `sensor.teams_availability` | The basic state: Available, Busy, DoNotDisturb, BeRightBack, Away, Offline, Unknown |
 | `binary_sensor.teams_in_call` | On during a call, meeting or presentation |
+| `binary_sensor.teams_ringing` | On while a call is ringing; `caller` attribute = who is calling, when Teams shows it |
 | `binary_sensor.teams_signed_in` | Off when the sign-in has lapsed and you need to sign in again |
 
 `sensor.teams_presence` also has `availability` and `out_of_office` attributes. Teams shows "Out of office" next to your status when automatic replies are on.
@@ -38,7 +39,7 @@ All entities go unavailable while the app is stopped.
 | Option | Default | Meaning |
 |---|---|---|
 | `teams_url` | `https://teams.microsoft.com/v2/` | Page the browser opens |
-| `poll_seconds` | 5 | How often the status is read |
+| `poll_seconds` | 2 | How often the status is read |
 | `reload_hours` | 24 | Reload Teams this often to keep it healthy (0 = never). Never while you are signing in |
 | `debug` | false | Log what the app finds on the page |
 

@@ -1,6 +1,6 @@
 import pytest
 
-from presence import Presence, parse_labels, parse_page, is_sign_in_page
+from presence import Presence, parse_call, parse_labels, parse_page, is_sign_in_page
 
 
 @pytest.mark.parametrize(
@@ -67,3 +67,29 @@ def test_parse_page():
 
     assert parse_page(None).status == "Unknown"
     assert parse_page({"url": "about:blank", "labels": ["Available"]}).signed_in is None
+
+
+@pytest.mark.parametrize(
+    "strings, expected",
+    [
+        (["Incoming call from Jo Smith", "Accept with video", "Accept with audio", "Decline call"], (True, "Jo Smith")),
+        (["Incoming video call from: Sam Lee"], (True, "Sam Lee")),
+        (["Jo Smith is calling you", "Accept", "Decline"], (True, "Jo Smith")),
+        (["Incoming call", "Jo Smith", "Accept", "Decline"], (True, "Jo Smith")),
+        (["Incoming call", "Accept", "Decline"], (True, "")),
+    ],
+)
+def test_parse_call(strings, expected):
+    assert parse_call({"found": True, "strings": strings}) == expected
+
+
+def test_parse_call_not_ringing():
+    assert parse_call(None) == (False, "")
+    assert parse_call({"found": False, "strings": ["Incoming call from Jo"]}) == (False, "")
+
+
+def test_ringing_needs_signed_in_teams_page():
+    call = {"found": True, "strings": ["Incoming call from Jo Smith"]}
+    p = parse_page({"url": "https://teams.cloud.microsoft/", "labels": ["Your profile, status Available"], "call": call})
+    assert p.ringing and p.caller == "Jo Smith" and p.status == "Available"
+    assert not parse_page({"url": "https://login.microsoftonline.com/x", "labels": [], "call": call}).ringing
