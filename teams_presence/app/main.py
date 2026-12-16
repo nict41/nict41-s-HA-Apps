@@ -163,6 +163,7 @@ class Reader:
             "availability": p.availability,
             "signed_in": p.signed_in,
             "in_call": p.in_call,
+            "out_of_office": p.out_of_office,
             "updated": self.updated,
         }
 

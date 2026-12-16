@@ -26,6 +26,20 @@ def test_parse_labels(labels, expected):
     assert parse_labels(labels) == expected
 
 
+def test_status_segment_wins_over_notes():
+    # Real Teams labels (Dec 2026): Available with automatic replies on.
+    labels = ["Your profile, status Available, Out of office ", "Profile picture of A Person.", "available"]
+    assert parse_labels(labels) == ("Available", "Available")
+    p = parse_page({"url": "https://teams.microsoft.com/v2/", "labels": labels})
+    assert p.status == "Available" and p.out_of_office
+    labels = ["Your profile, status Busy, Out of office", "busy"]
+    assert parse_labels(labels) == ("Busy", "Busy")
+    labels = ["Your profile, status In a call", "busy"]
+    assert parse_labels(labels) == ("In a call", "Busy")
+    p = parse_page({"url": "https://teams.microsoft.com/v2/", "labels": ["Your profile, status Away", "away"]})
+    assert not p.out_of_office
+
+
 def test_parse_labels_whole_words_only():
     # "Unavailable" must not read as "Available"; a name must not read as a status.
     assert parse_labels(["Unavailable"]) is None

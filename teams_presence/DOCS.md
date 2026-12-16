@@ -29,6 +29,8 @@ Nothing is installed on your work PC, and no tokens or app IDs are borrowed: it 
 | `binary_sensor.teams_in_call` | On during a call, meeting or presentation |
 | `binary_sensor.teams_signed_in` | Off when the sign-in has lapsed and you need to sign in again |
 
+`sensor.teams_presence` also has `availability` and `out_of_office` attributes. Teams shows "Out of office" next to your status when automatic replies are on.
+
 All entities go unavailable while the app is stopped.
 
 ## Options
