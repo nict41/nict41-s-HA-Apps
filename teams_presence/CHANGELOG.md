@@ -6,6 +6,7 @@
 - Call-capture log: whenever the page shows anything call-like, the app logs its labels, so detection can be checked against a real call.
 - Default check interval is now 2 seconds, so a ring is caught quickly (existing installs keep their setting).
 - The sidebar page shows "Incoming call from …" while ringing.
+- Docs: a full "How it works" section (status, out of office, in a call, incoming calls, sign-in, self-healing, MQTT topics) and troubleshooting.
 
 ## 0.1.3
 
