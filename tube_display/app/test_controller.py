@@ -550,6 +550,76 @@ def test_second_flash_replaces_first(tmp_path):
     # the second flash replaced the first (no return to "first" afterwards)
 
 
+def test_flash_screen_renders_that_screen_then_returns(tmp_path):
+    controller, time, pusher, mqtt = _make_controller(tmp_path, _base_screens())
+    _run_loop(controller, time, 3)            # showing "a"
+    assert controller.current == "a"
+    n_sent = len(pusher.sent)
+    controller.flash("Incoming call", seconds=10, screen="b")
+    _run_loop(controller, time, 5)
+    assert len(pusher.sent) == n_sent + 1
+    assert pusher.sent[-1][1] == 0b111111
+    st = controller.status()
+    assert st["message"] == "Incoming call" and st["flash_screen"] == "b"
+    assert controller.current == "a"          # a flash doesn't change the entry
+    _run_loop(controller, time, 10)
+    assert controller.status()["message"] is None
+    assert controller.status()["flash_screen"] is None
+    assert controller.current == "a"
+
+
+def test_flash_unknown_screen_raises(tmp_path):
+    controller, time, pusher, mqtt = _make_controller(tmp_path, _base_screens())
+    _run_loop(controller, time, 2)
+    with pytest.raises(KeyError):
+        controller.flash("x", seconds=5, screen="ghost")
+    assert controller.status()["message"] is None
+
+
+def test_same_flash_again_extends_without_resending(tmp_path):
+    controller, time, pusher, mqtt = _make_controller(tmp_path, _base_screens())
+    _run_loop(controller, time, 3)            # showing "a"
+    controller.flash("Ring", seconds=4, screen="b")
+    seen = {}
+
+    async def drive():                        # one run, the flash repeated every 3 s
+        controller._stop = False
+        task = asyncio.ensure_future(controller.run())
+        start = time.t
+        next_flash = start + 3
+        for _ in range(500000):
+            if time.t >= start + 20 or task.done():
+                break
+            if time.t >= next_flash and time.t < start + 12:
+                if "n_sent" not in seen:
+                    seen["n_sent"] = len(pusher.sent)
+                controller.flash("Ring", seconds=4, screen="b")
+                assert controller.status()["flash_screen"] == "b"
+                next_flash += 3
+            if time.t >= start + 11 and "at_11" not in seen:
+                seen["at_11"] = (len(pusher.sent), controller.status()["flash_screen"])
+            await asyncio.sleep(0)
+        controller.stop()
+        await asyncio.wait_for(task, timeout=5)
+
+    asyncio.run(drive())
+    assert seen["at_11"] == (seen["n_sent"], "b")   # still showing, never re-sent
+    assert controller.status()["message"] is None    # ended ~4 s after the last repeat
+    assert controller.current == "a"
+
+
+def test_replacing_flash_keeps_original_return_point(tmp_path):
+    controller, time, pusher, mqtt = _make_controller(tmp_path, _base_screens())
+    controller.show_screen("b", seconds=1000)
+    _run_loop(controller, time, 3)
+    controller.flash("first", seconds=10)
+    _run_loop(controller, time, 2)
+    controller.flash("second", seconds=10, screen="a")
+    _run_loop(controller, time, 15)
+    assert controller.status()["message"] is None
+    assert controller.current == "b"          # back to the pinned screen from before both
+
+
 # ======================================================================
 # OTA
 # ======================================================================

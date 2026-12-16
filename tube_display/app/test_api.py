@@ -54,8 +54,11 @@ class StubController:
         self.rotation_enabled = enabled
         self.rotation_calls.append(enabled)
 
-    def flash(self, message, seconds=10, icon=None, color=None):
-        self.flashed.append((message, seconds, icon, color))
+    def flash(self, message, seconds=10, icon=None, color=None, screen=None):
+        if screen is not None and screen not in ("a", "b", "call"):
+            raise KeyError(screen)
+        self.flashed.append((message, seconds, icon, color) if screen is None
+                            else (message, seconds, icon, color, screen))
 
     def pause(self, seconds=None):
         self.paused.append(seconds)
@@ -223,3 +226,35 @@ def test_api_status_with_no_controllers():
             resp = await client.post("/api/show", json={"screen": "a"})
             assert resp.status == 404
     asyncio.run(wrapper())
+
+
+def test_api_flash_message():
+    async def check(client, controller):
+        resp = await client.post("/api/flash", json={"message": "Hi", "seconds": 5})
+        assert resp.status == 200
+        assert controller.flashed == [("Hi", 5.0, None, None)]
+    _with_client(check)
+
+
+def test_api_flash_screen():
+    async def check(client, controller):
+        resp = await client.post("/api/flash", json={"screen": "call", "seconds": 4})
+        assert resp.status == 200
+        data = await resp.json()
+        assert data["screen"] == "call" and data["message"] == "call"
+        assert controller.flashed == [("call", 4.0, None, None, "call")]
+        resp = await client.post("/api/flash", json={"screen": "call", "message": "Ringing"})
+        assert resp.status == 200
+        assert controller.flashed[-1] == ("Ringing", 10.0, None, None, "call")
+    _with_client(check)
+
+
+def test_api_flash_unknown_screen_404():
+    async def check(client, controller):
+        resp = await client.post("/api/flash", json={"screen": "ghost"})
+        assert resp.status == 404
+        resp = await client.post("/api/flash", json={"screen": ""})
+        assert resp.status == 400
+        resp = await client.post("/api/flash", json={})
+        assert resp.status == 400
+    _with_client(check)

@@ -43,11 +43,15 @@
     },
     "flash_message": {
       "name": "Flash message",
-      "description": "Show a short message across the six tubes, then go back to what was showing.",
+      "description": "Show a short message, or one of your screens, across the six tubes, then go back to what was showing.",
       "fields": {
         "message": {
           "name": "Message",
-          "description": "Text to show. Templates are not rendered; render them in the automation."
+          "description": "Text to show (not needed with a screen). Templates are not rendered; render them in the automation."
+        },
+        "screen": {
+          "name": "Screen",
+          "description": "Show this screen from the screens file instead of a message (it needn't be in the rotation). Calling the same flash again before it ends only makes it last longer."
         },
         "seconds": {
           "name": "Seconds",

@@ -16,10 +16,13 @@ show_screen:
 flash_message:
   fields:
     message:
-      required: true
       example: "Washing done"
       selector:
         text: {multiline: true}
+    screen:
+      example: call
+      selector:
+        text:
     seconds:
       default: 10
       selector:
