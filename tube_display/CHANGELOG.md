@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- **Flash a whole screen:** `tube_display.flash_message` (and `POST /api/flash`) take a `screen`, any screen from the screens file, including one that isn't in the rotation. It shows with its own per-tube layout, so nothing crosses the gaps between the tubes, and afterwards the clock goes back to exactly what it was showing, as with a message. For alerts such as an incoming call (big letters, one per tube).
+- **Repeating the same flash only extends it:** the same message or screen sent again before it ends just moves its end, so an automation can repeat it every few seconds "while ringing" without the tubes being re-sent each time. A different flash still replaces the running one, and returns to what was showing before the first.
+- The integration is updated to 1.4.0 for the new `screen` field, which Home Assistant loads at its next restart.
+
 ## 1.4.1
 
 - **Flips stay smooth after live updates.** The clock keeps each tube's top half for its next flip. A change in a tube's top half is now sent as the whole tube (it redraws identically), and a single changed tube goes in a batch the clock holds, so the clock keeps that tube for the flip. Changes in the bottom half are still sent on their own (HA Tubes 2.7 keeps the top half through them).

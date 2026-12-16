@@ -132,9 +132,15 @@ def create_app(controllers, firmware=None, extra_status=None) -> web.Application
         body, err = await _json_body(request)
         if err is not None:
             return err
+        screen = body.get("screen")
+        if screen is not None and (not isinstance(screen, str) or not screen.strip()):
+            return web.json_response({"error": "'screen' must be a screen name"}, status=400)
         message = body.get("message")
+        if screen is not None and message is None:
+            message = screen          # what the status shows while the screen flashes
         if not isinstance(message, str) or not message.strip():
-            return web.json_response({"error": "'message' must be a non-empty string"}, status=400)
+            return web.json_response(
+                {"error": "'message' must be a non-empty string (or give a 'screen')"}, status=400)
         if len(message) > MAX_MESSAGE_LEN:
             return web.json_response(
                 {"error": f"'message' must be at most {MAX_MESSAGE_LEN} characters"}, status=400)
@@ -157,9 +163,14 @@ def create_app(controllers, firmware=None, extra_status=None) -> web.Application
         targets, err = _resolve_clock(body)
         if err is not None:
             return err
-        for ctl in targets:
-            ctl.flash(message, seconds=seconds, icon=icon, color=color)
+        try:
+            for ctl in targets:
+                ctl.flash(message, seconds=seconds, icon=icon, color=color, screen=screen)
+        except KeyError:
+            return web.json_response({"error": f"unknown screen '{screen}'"}, status=404)
         resp = {"ok": True, "message": message, "seconds": seconds, "icon": icon, "color": color}
+        if screen is not None:
+            resp["screen"] = screen
         if body.get("clock") is not None:
             resp["clock"] = body["clock"]
         return web.json_response(resp)

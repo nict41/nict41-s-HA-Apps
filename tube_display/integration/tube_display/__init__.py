@@ -72,13 +72,14 @@ SCHEMAS: dict[str, vol.Schema] = {
         vol.Optional("seconds"): _SECONDS,
         **_CLOCK,
     }),
-    SERVICE_FLASH_MESSAGE: vol.Schema({
-        vol.Required("message"): cv.string,
+    SERVICE_FLASH_MESSAGE: vol.All(vol.Schema({
+        vol.Optional("message"): cv.string,
+        vol.Optional("screen"): cv.string,
         vol.Optional("seconds", default=10): _SECONDS,
         vol.Optional("icon"): cv.icon,
         vol.Optional("color"): vol.Match(r"^#?[0-9A-Fa-f]{6}$"),
         **_CLOCK,
-    }),
+    }), cv.has_at_least_one_key("message", "screen")),
     SERVICE_PAUSE: vol.Schema({vol.Optional("seconds"): _SECONDS, **_CLOCK}),
     SERVICE_RESUME: vol.Schema(_CLOCK),
     SERVICE_NEXT_SCREEN: vol.Schema(_CLOCK),

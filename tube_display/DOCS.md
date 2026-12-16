@@ -392,7 +392,7 @@ host on port 8098.
 |---|---|
 | `GET /api/status` | JSON: current screen, rotation list, rotation enabled, pinned screen, screen names, config errors (`config_errors`), config warnings (`config_warnings`), last error, last clock state seen over MQTT, `paused`, `message`, `quiet`, `online`, `ota_busy`, `brightness`, `live`. With several clocks the top level is the first clock and `clocks` has every clock by name. Also `templates` (live-update statistics) and `firmware` (the release offered to the clocks). |
 | `POST /api/show` | Body `{"screen": "doorbell", "seconds": 30}` — interrupt the rotation with that screen for N seconds, then resume. `{"screen": "clock", ...}` hands the tubes to the clock. Unknown screen → 404. |
-| `POST /api/flash` | Body `{"message": "Washing done", "seconds": 10, "icon": "mdi:washing-machine", "color": "#FFC107"}` — show a message across the six tubes, then go back to what was showing. Only `message` is required (up to 255 characters, `seconds` up to 3600). |
+| `POST /api/flash` | Body `{"message": "Washing done", "seconds": 10, "icon": "mdi:washing-machine", "color": "#FFC107"}` — show a message across the six tubes, then go back to what was showing. `message` up to 255 characters, `seconds` up to 3600. Or `{"screen": "call", "seconds": 4}` to show a screen from the screens file instead (it needn't be in the rotation; unknown screen → 404). The same flash sent again before it ends only makes it last longer, without re-sending the tubes. |
 | `POST /api/pause` | Body `{"seconds": 600}` (optional) — hand the tubes back to the clock's own time display and send nothing until resumed or until the time is up. |
 | `POST /api/resume` | End a pause, a pinned screen or a message and go back to the rotation. |
 | `POST /api/next` | Next screen of the rotation, like the clock's button. |
@@ -454,7 +454,7 @@ for automations and scripts:
 | Action | Fields |
 |---|---|
 | `tube_display.show_screen` | `screen`, `seconds` (optional), `clock` (optional) |
-| `tube_display.flash_message` | `message`, `seconds` (default 10), `icon`, `color` (`#RRGGBB`), `clock` |
+| `tube_display.flash_message` | `message` or `screen` (a screen from the screens file), `seconds` (default 10), `icon`, `color` (`#RRGGBB`), `clock` |
 | `tube_display.pause` | `seconds` (optional: empty = until resumed), `clock` |
 | `tube_display.resume` | `clock` |
 | `tube_display.next_screen` | `clock` |

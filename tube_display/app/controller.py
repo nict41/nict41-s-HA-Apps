@@ -323,17 +323,31 @@ class Controller:
         _LOG.info("Resumed")
 
     def flash(self, message: str, seconds: float = 10, icon: str | None = None,
-              color: str | None = None) -> None:
-        """Show a message now for `seconds`, then return to exactly what was active
-        before (the pinned screen if its time has not run out, the pause, or the
-        rotation with the same entry re-shown). A new flash replaces a running one."""
-        prev = {"pin": self._pin, "paused": self._paused, "pause_until": self._pause_until,
-                "current": self.current}
-        self._flash = {"message": message, "expiry": self._now() + seconds,
-                       "icon": icon, "color": color, "prev": prev}
+              color: str | None = None, screen: str | None = None) -> None:
+        """Show a message (or, with `screen`, one of the screens file's screens) now
+        for `seconds`, then return to exactly what was active before (the pinned
+        screen if its time has not run out, the pause, or the rotation with the same
+        entry re-shown). A new flash replaces a running one; the very same flash
+        again (same message, screen, icon and colour) only moves its end, so an
+        automation can repeat it every few seconds without the tubes being re-sent.
+        An unknown `screen` raises KeyError."""
+        if screen is not None and (self._config is None or screen not in self._config.screens):
+            raise KeyError(screen)
+        expiry = self._now() + seconds
+        f = self._flash
+        if (f is not None and f["message"] == message and f.get("screen") == screen
+                and f.get("icon") == icon and f.get("color") == color):
+            f["expiry"] = expiry
+            _LOG.debug("Flash %r extended by %gs", screen or message, seconds)
+            return
+        prev = f["prev"] if f is not None else {
+            "pin": self._pin, "paused": self._paused, "pause_until": self._pause_until,
+            "current": self.current}
+        self._flash = {"message": message, "expiry": expiry, "icon": icon, "color": color,
+                       "screen": screen, "prev": prev}
         self._interrupted = True
         self._publish_state()
-        _LOG.info("Flash message %r for %gs", message, seconds)
+        _LOG.info("Flash %s for %gs", f"screen '{screen}'" if screen else repr(message), seconds)
 
     def _end_flash(self) -> None:
         f = self._flash
@@ -568,6 +582,7 @@ class Controller:
             "paused_until": (self._pause_until - self._now())
                             if paused and self._pause_until is not None else None,
             "message": self._flash["message"] if self._flash else None,
+            "flash_screen": self._flash.get("screen") if self._flash else None,
             "quiet": self._quiet_now(),
             "online": self._online(),
             "ota_busy": self._ota_busy(),
@@ -1120,8 +1135,13 @@ class Controller:
         if self.clock_state.get("display") != DISPLAY_PANELS:
             await self._publish_display(DISPLAY_PANELS)
             await self._sleep(0.5)
-        strip = self._dim(render_mod.render_message(f["message"], self._ctx,
-                                                    icon=f.get("icon"), color=f.get("color")))
+        screen = (self._config.screens.get(f["screen"])
+                  if f.get("screen") and self._config is not None else None)
+        if screen is not None:
+            strip = self._dim(await render_mod.render_screen(screen, self._ctx))
+        else:
+            strip = self._dim(render_mod.render_message(f["message"], self._ctx,
+                                                        icon=f.get("icon"), color=f.get("color")))
         self.last_strip = strip
         self._tubes = None          # a message has no per-tube widgets to animate
         self._anim_next = {}
