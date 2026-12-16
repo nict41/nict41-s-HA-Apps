@@ -1,0 +1,30 @@
+#!/usr/bin/with-contenv bashio
+# ==============================================================================
+# Start Teams Presence: Xvfb + Chromium + x11vnc, the status reader and the
+# ingress web page are all started and watched by /app/main.py.
+# ==============================================================================
+
+for attempt in $(seq 1 30); do
+    if bashio::services.available "mqtt"; then
+        break
+    fi
+    bashio::log.warning "MQTT service not available yet - waiting (${attempt}/30)..."
+    sleep 2
+done
+if ! bashio::services.available "mqtt"; then
+    bashio::exit.nok "No MQTT broker found. Install and start the Mosquitto broker app."
+fi
+
+export MQTT_HOST="$(bashio::services mqtt 'host')"
+export MQTT_PORT="$(bashio::services mqtt 'port')"
+export MQTT_USER="$(bashio::services mqtt 'username')"
+export MQTT_PASS="$(bashio::services mqtt 'password')"
+
+export TEAMS_URL="$(bashio::config 'teams_url')"
+export POLL_SECONDS="$(bashio::config 'poll_seconds')"
+export RELOAD_HOURS="$(bashio::config 'reload_hours')"
+export DEBUG="$(bashio::config 'debug')"
+
+bashio::log.info "Starting Teams Presence..."
+cd /app || bashio::exit.nok "Could not change to /app"
+exec python3 main.py

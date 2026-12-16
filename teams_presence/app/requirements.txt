@@ -1,0 +1,4 @@
+# Installed from Alpine packages in the image (py3-aiohttp, py3-paho-mqtt);
+# these pins match those versions for tests.
+aiohttp==3.13.5
+paho-mqtt==1.6.1

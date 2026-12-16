@@ -29,7 +29,9 @@
     { "app": "claude_code", "arch": "aarch64", "platform": "linux/arm64" },
     { "app": "claude_code", "arch": "amd64", "platform": "linux/amd64" },
     { "app": "vibe_servicenow", "arch": "aarch64", "platform": "linux/arm64" },
-    { "app": "vibe_servicenow", "arch": "amd64", "platform": "linux/amd64" }
+    { "app": "vibe_servicenow", "arch": "amd64", "platform": "linux/amd64" },
+    { "app": "teams_presence", "arch": "aarch64", "platform": "linux/arm64" },
+    { "app": "teams_presence", "arch": "amd64", "platform": "linux/amd64" }
   ],
   "test": [
     "print_timelapse",
@@ -42,6 +44,7 @@
     "android_dev",
     "tube_display",
     "claude_code",
-    "vibe_servicenow"
+    "vibe_servicenow",
+    "teams_presence"
   ]
 }

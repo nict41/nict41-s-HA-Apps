@@ -1,0 +1,55 @@
+import pytest
+
+from presence import Presence, parse_labels, parse_page, is_sign_in_page
+
+
+@pytest.mark.parametrize(
+    "labels, expected",
+    [
+        (["Your profile picture with status displayed as Available."], ("Available", "Available")),
+        (["Your profile, status Busy"], ("Busy", "Busy")),
+        (["Busy", "In a call"], ("In a call", "Busy")),
+        (["Profile picture", "In a meeting"], ("In a meeting", "Busy")),
+        (["Presenting"], ("Presenting", "DoNotDisturb")),
+        (["do-not-disturb"], ("Do not disturb", "DoNotDisturb")),
+        (["Do not disturb"], ("Do not disturb", "DoNotDisturb")),
+        (["Be right back"], ("Be right back", "BeRightBack")),
+        (["Appear away"], ("Away", "Away")),
+        (["away"], ("Away", "Away")),
+        (["Appear offline"], ("Offline", "Offline")),
+        (["Out of office"], ("Out of office", "Away")),
+        (["out-of-office"], ("Out of office", "Away")),
+        (["Focusing"], ("Focusing", "DoNotDisturb")),
+    ],
+)
+def test_parse_labels(labels, expected):
+    assert parse_labels(labels) == expected
+
+
+def test_parse_labels_whole_words_only():
+    # "Unavailable" must not read as "Available"; a name must not read as a status.
+    assert parse_labels(["Unavailable"]) is None
+    assert parse_labels(["Profile picture of Jo Awayson"]) is None
+    assert parse_labels([]) is None
+
+
+def test_sign_in_page():
+    assert is_sign_in_page("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1")
+    assert not is_sign_in_page("https://teams.microsoft.com/v2/")
+    assert not is_sign_in_page("https://evil.example/login.microsoftonline.com")
+
+
+def test_parse_page():
+    signed_out = parse_page({"url": "https://login.microsoftonline.com/x", "labels": []})
+    assert signed_out == Presence("Signed out", "Unknown", False)
+    assert not signed_out.in_call
+
+    busy = parse_page({"url": "https://teams.microsoft.com/v2/", "labels": ["In a call"]})
+    assert busy == Presence("In a call", "Busy", True)
+    assert busy.in_call
+
+    loading = parse_page({"url": "https://teams.microsoft.com/v2/", "labels": []})
+    assert loading.signed_in is None
+
+    assert parse_page(None).status == "Unknown"
+    assert parse_page({"url": "about:blank", "labels": ["Available"]}).signed_in is None
