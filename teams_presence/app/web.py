@@ -79,6 +79,8 @@ def make_app(
     app.router.add_get("/", index)
     app.router.add_get("/api/status", api_status)
     app.router.add_get("/websockify", websockify)
+    # Where noVNC's page looks by default; registered before the static files.
+    app.router.add_get("/novnc/websockify", websockify)
     if novnc_dir.is_dir():
         app.router.add_static("/novnc/", novnc_dir)
     return app

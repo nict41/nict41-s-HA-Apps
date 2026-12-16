@@ -37,14 +37,20 @@ def test_status_and_index():
             assert (await resp.json()) == {"status": "Busy"}
             resp = await client.get("/")
             assert resp.status == 200
-            # noVNC resolves its path against novnc/vnc.html: must go up one level.
-            assert 'encodeURIComponent("../websockify")' in await resp.text()
+            text = await resp.text()
+            # HA's security filter answers 400 to "../" in a query string.
+            src = text.split('"novnc/vnc.html?')[1].split('"')[0]
+            assert "path=" not in src and ".." not in src
         finally:
             await client.close()
     run(go())
 
 
-def test_websocket_proxies_to_vnc():
+import pytest
+
+
+@pytest.mark.parametrize("ws_path", ["/websockify", "/novnc/websockify"])
+def test_websocket_proxies_to_vnc(ws_path, tmp_path):
     async def go():
         received = []
 
@@ -56,9 +62,11 @@ def test_websocket_proxies_to_vnc():
 
         server = await asyncio.start_server(fake_vnc, "127.0.0.1", 0)
         port = server.sockets[0].getsockname()[1]
-        client = await _client(allowed=("127.0.0.1",), vnc_port=port)
+        # A noVNC folder must exist so the static route is registered too.
+        (tmp_path / "vnc.html").write_text("x")
+        client = await _client(allowed=("127.0.0.1",), vnc_port=port, novnc_dir=tmp_path)
         try:
-            ws = await client.ws_connect("/websockify")
+            ws = await client.ws_connect(ws_path)
             msg = await ws.receive_bytes()
             assert msg == b"RFB 003.008\n"
             await ws.send_bytes(b"RFB 003.008\n")

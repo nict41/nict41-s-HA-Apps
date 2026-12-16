@@ -31,11 +31,11 @@
 </header>
 <iframe id="view" title="Teams browser"></iframe>
 <script>
-  // noVNC 1.6 resolves `path` against its own page (novnc/vnc.html), so
-  // "../websockify" reaches this app's /websockify under the ingress prefix.
+  // noVNC 1.6 resolves its default path "websockify" against its own page,
+  // i.e. novnc/websockify, which the app serves. No `path` parameter: Home
+  // Assistant's security filter rejects "../" in a query string with a 400.
   document.getElementById("view").src =
-    "novnc/vnc.html?autoconnect=true&reconnect=true&resize=scale&show_dot=true&path=" +
-    encodeURIComponent("../websockify");
+    "novnc/vnc.html?autoconnect=true&reconnect=true&resize=scale&show_dot=true";
 
   async function refresh() {
     try {
