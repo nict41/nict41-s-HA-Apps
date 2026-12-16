@@ -31,6 +31,7 @@ def state_payload(p: Presence) -> str:
             "availability": p.availability,
             "signed_in": "ON" if p.signed_in else "OFF",
             "in_call": "ON" if p.in_call else "OFF",
+            "out_of_office": p.out_of_office,
         }
     )
 
@@ -49,6 +50,9 @@ def discovery_configs() -> dict[str, dict]:
             "unique_id": "teams_presence_status",
             "default_entity_id": "sensor.teams_presence",
             "value_template": "{{ value_json.status }}",
+            "json_attributes_topic": STATE_TOPIC,
+            "json_attributes_template": "{{ {'availability': value_json.availability, "
+            "'out_of_office': value_json.out_of_office} | tojson }}",
             "icon": "mdi:microsoft-teams",
         },
         f"{DISCOVERY_PREFIX}/sensor/{BASE}/availability/config": {

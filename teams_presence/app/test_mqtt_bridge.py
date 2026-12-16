@@ -6,7 +6,8 @@ from presence import AVAILABILITIES, Presence
 
 def test_state_payload():
     data = json.loads(state_payload(Presence("In a meeting", "Busy", True)))
-    assert data == {"status": "In a meeting", "availability": "Busy", "signed_in": "ON", "in_call": "ON"}
+    assert data == {"status": "In a meeting", "availability": "Busy", "signed_in": "ON", "in_call": "ON",
+                    "out_of_office": False}
     data = json.loads(state_payload(Presence("Signed out", "Unknown", False)))
     assert data["signed_in"] == "OFF" and data["in_call"] == "OFF"
 

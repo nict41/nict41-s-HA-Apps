@@ -95,6 +95,7 @@ class Presence:
     status: str  # what Teams shows, e.g. "In a call"
     availability: str  # one of AVAILABILITIES
     signed_in: bool | None  # None: cannot tell yet (page loading)
+    out_of_office: bool = False
 
     @property
     def in_call(self) -> bool:
@@ -109,14 +110,34 @@ def _normalise(label: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-def parse_labels(labels: list[str]) -> tuple[str, str] | None:
-    """(status, availability) from the labels, or None when none names one."""
-    texts = [_normalise(label) for label in labels if label]
+def _match(texts: list[str]) -> tuple[str, str] | None:
     for phrase, status, availability in _PHRASES:
         pattern = re.compile(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])")
         if any(pattern.search(text) for text in texts):
             return status, availability
     return None
+
+
+# The profile button reads e.g. "Your profile, status Available, Out of office":
+# the word after "status" is the status; what follows are notes about it.
+_STATUS_SEGMENT = re.compile(r"(?<![a-z])status (?:displayed as |is )?([^,.;]+)")
+
+
+def parse_labels(labels: list[str]) -> tuple[str, str] | None:
+    """(status, availability) from the labels, or None when none names one."""
+    texts = [_normalise(label) for label in labels if label]
+    for text in texts:
+        segment = _STATUS_SEGMENT.search(text)
+        if segment:
+            found = _match([segment.group(1)])
+            if found:
+                return found
+    return _match(texts)
+
+
+def is_out_of_office(labels: list[str]) -> bool:
+    """Teams adds "Out of office" next to the status when automatic replies are on."""
+    return any("out of office" in _normalise(label) for label in labels if label)
 
 
 def is_sign_in_page(url: str) -> bool:
@@ -142,4 +163,4 @@ def parse_page(page: dict | None) -> Presence:
     if found is None:
         return UNKNOWN
     status, availability = found
-    return Presence(status, availability, True)
+    return Presence(status, availability, True, is_out_of_office(page.get("labels") or []))
