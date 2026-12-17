@@ -1,5 +1,5 @@
 name: "Android Dev"
-version: "0.2.8"
+version: "0.2.9"
 slug: "android_dev"
 description: "Android development tools and wireless device control for Claude Code"
 url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/android_dev"
@@ -20,6 +20,7 @@ backup_exclude:
   - "**/gradle/**"
   - "**/tools/**"
   - "**/platformio/**"
+  - "**/ccache/**"
 options:
   accept_android_sdk_license: false
   mcp_token: ""
