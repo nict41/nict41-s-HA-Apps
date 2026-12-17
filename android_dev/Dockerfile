@@ -3,7 +3,7 @@ FROM ${BUILD_FROM}
 
 # Pick up security fixes the distribution has published since the base image was built.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    openjdk-21-jdk-headless python3 python3-pip python3-venv unzip curl git nodejs npm \
+    openjdk-21-jdk-headless python3 python3-pip python3-venv unzip curl git nodejs npm ccache \
     procps util-linux coreutils ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 

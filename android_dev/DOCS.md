@@ -28,6 +28,27 @@ This HA host has no `/dev/kvm`, so Android emulators are not supported. Use a re
 
 Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrapper` once, then start a build with `gradle_run`. It returns a job id straight away, so call `job_wait` (it returns as soon as the build finishes, waiting 45 s per call by default) and then use `list_artifacts`. Each build also writes `/share/android_dev/jobs/<job_id>.json` when it starts and ends, so anything that can read `/share` can wait for that file instead. Only one job runs at a time. Install with `install_apk`, then use `launch`, `logcat`, `screenshot`, `ui_dump` and `adb_pull`. To press something, `tap_text` finds it by its text or description and waits for it; `tap` takes device pixels (the screenshot result says how much the preview is scaled). `adb_push` copies a test file from `/share/android_dev/testdata` onto the device (into `/data/local/tmp/` or `/sdcard/` only). `input_text` is ASCII only, and a literal `%s` types a space. AGP 9.5.0, compileSdk 36 and Gradle 9.8.2 are known to work on JDK 21.
 
+## Faster builds
+
+The host has 4 slow cores, so what a build runs matters more than any setting:
+
+- Build `assembleDebug` while iterating. Release builds add R8 and lint, which are often half the time; keep them for publishing.
+- Run tests in their own job when you need them, not bundled into every build.
+- Turn on `org.gradle.configuration-cache=true` and `org.gradle.caching=true` in the project's `gradle.properties`.
+- Native code: build only the ABI you need (`arm64-v8a` for a phone, `x86_64` for an emulator), and use ccache (below).
+- Don't run `clean`: it throws away everything the caches and incremental compilers would reuse.
+- Pass `--profile` to see where the time goes; the report is written to `build/reports/profile/` in the project.
+
+### ccache for native code
+
+`ccache` is installed. A project opts in by passing it as the CMake compiler launcher:
+
+```kotlin
+externalNativeBuild { cmake { arguments += listOf("-DCMAKE_C_COMPILER_LAUNCHER=ccache", "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache") } }
+```
+
+The cache is in `/data/ccache` (5 GB cap, excluded from backups). Paths are hashed relative to `/share/android_dev/projects`, so a new `.cxx/<hash>` folder after a Gradle, AGP or CMake-argument change still hits the cache.
+
 ## ESP32 builds (PlatformIO)
 
 The app also compiles ESP32 firmware with PlatformIO 6.2.0. Use it from any container that can't run the
@@ -81,7 +102,7 @@ colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
 
 ## Projects, artifacts and signing
 
-Projects live in `/share/android_dev/projects`; screenshots are written to `/share/android_dev/screenshots`. SDK files live in `/data/android-sdk`, Gradle downloads in `/data/gradle`, the pinned Gradle executable in `/data/tools/gradle-9.8.2`, adb keys in `/data/adb`, build logs in `/data/jobs`, and signing materials in `/data/keystores`.
+Projects live in `/share/android_dev/projects`; screenshots are written to `/share/android_dev/screenshots`. SDK files live in `/data/android-sdk`, Gradle downloads in `/data/gradle`, the pinned Gradle executable in `/data/tools/gradle-9.8.2`, adb keys in `/data/adb`, build logs in `/data/jobs`, the C/C++ compiler cache in `/data/ccache`, and signing materials in `/data/keystores`.
 
 Create a signing keystore with `keystore_create`. The tool returns its SHA-256 fingerprint, never its generated passwords. To sign with Gradle, provide `signing_keystore` to `gradle_run` and read the injected environment variables in your Android `signingConfigs`:
 
@@ -102,4 +123,4 @@ Keystores are included in app backups and are the only copy held by this app. Lo
 
 ## Resources
 
-The app is intended for the HAOS amd64 Intel N100 host (4 cores, 31 GB RAM). Gradle is limited by default to 6 GB and 3 workers. Tune the app options to leave resources for Home Assistant and other apps.
+The app is intended for the HAOS amd64 Intel N100 host (4 cores, 31 GB RAM). Gradle is limited by default to 6 GB and 3 workers; builds run at low CPU priority (`nice 10`), so 4 workers is safe if Home Assistant stays responsive. Tune the app options to leave resources for Home Assistant and other apps.

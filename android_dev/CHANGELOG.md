@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.9
+
+- `ccache` is installed for native (NDK/CMake) builds. A project that sets `-DCMAKE_C_COMPILER_LAUNCHER=ccache` and `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache` now reuses compiled C/C++ between builds, so a library like llama.cpp is compiled once instead of on every fresh `.cxx` folder (Gradle or AGP upgrades, changed CMake arguments). The cache is in `/data/ccache`, capped at 5 GB and excluded from backups. Pantry turns it on with `-Ppantry.ccache=true`.
+
 ## 0.2.8
 
 - `input_text` types 5 letters at a time with short pauses. One long burst of injected keys raced the on-screen keyboard's half-typed word in Compose text fields, which then dropped every letter after the first few ("Cheung Chau Ferry Pier" arrived as "Cheung C"). Real typing was never affected.
