@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- **Build queue.** `gradle_run` and `pio_run` no longer fail with "already running" when another job holds the slot: the new job is queued (up to 5 waiting) and starts by itself when the ones ahead finish. The reply gives its `position` and the running job; `job_wait` and the job files work the same as before, and `job_status` shows the position while it waits. `job_cancel` also removes a queued job. `status` lists `queued_jobs`. The queue is in memory, so restarting the app drops waiting jobs.
+- A job that finishes late can no longer free the slot while another job holds it.
+- The app's own Gradle is now 9.9.0 (was 9.8.2), the same as Pantry. Keep projects on one Gradle version so they share a warm daemon instead of starting a cold one when you switch. It downloads once (checksum verified) on the first start after updating.
+
 ## 0.2.9
 
 - `ccache` is installed for native (NDK/CMake) builds. A project that sets `-DCMAKE_C_COMPILER_LAUNCHER=ccache` and `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache` now reuses compiled C/C++ between builds, so a library like llama.cpp is compiled once instead of on every fresh `.cxx` folder (Gradle or AGP upgrades, changed CMake arguments). The cache is in `/data/ccache`, capped at 5 GB and excluded from backups. Pantry turns it on with `-Ppantry.ccache=true`.

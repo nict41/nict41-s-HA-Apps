@@ -30,8 +30,8 @@ log = logging.getLogger("android_dev")
 INSTRUCTIONS = f"""Android builds and real-phone control. No emulator: this host has no KVM.
 Projects are in /share/android_dev/projects/<name>. If your own container mounts /share, edit them there directly.
 New project: write settings.gradle.kts and the build files, then call gradle_wrapper, then gradle_run.
-Known good: AGP 9.5.0 with its built-in Kotlin, compileSdk 36, Gradle 9.8.2, JDK 21.
-gradle_run only starts a job: call job_wait (returns as soon as it finishes; call again if it is still running), then use list_artifacts.
+Known good: AGP 9.5.0 with its built-in Kotlin, compileSdk 36, Gradle 9.9.0, JDK 21. Use the same Gradle version in every project so builds share one warm daemon.
+gradle_run only starts a job. One job runs at a time; while another is running, yours is queued (up to 5 waiting) and starts by itself. Either way call job_wait (returns as soon as it finishes; call again if it is still running), then use list_artifacts.
 Each job also writes /share/android_dev/jobs/<job_id>.json when it starts and ends (state, returncode, last 40 log lines): with /share mounted you can wait on that file instead.
 Phone: pair once with adb_pair (the pairing port and code), then adb_connect (a different port, which can change).
 Then install_apk, launch, logcat, screenshot, ui_dump, adb_pull, adb_push (test files from /share/android_dev/testdata), tap_text (tap by visible text: prefer it to tap), tap, swipe, input_text, key_event. adb_shell runs on the phone.
@@ -39,9 +39,9 @@ input_text is ASCII only, and a literal %s types a space. It types 5 letters at 
 Release signing: keystore_create once, then pass signing_keystore to gradle_run and read the ANDROID_SIGNING_* variables in signingConfigs. Keystores cannot be overwritten or exported.
 Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-s-HA-Apps/android_dev.
 ESP32 firmware (PlatformIO 6.2.0): pio_run(path, environment, targets) takes the project's ABSOLUTE path (it must contain platformio.ini) under an allowed root: {', '.join(str(root) for root in PIO_ROOTS)}.
-It only starts a job (shared slot with Gradle): call job_wait with a large tail_lines and search the log for "error:" and "warning:", then pio_artifacts(path, environment) for firmware.bin, littlefs.bin, etc.
+It only starts a job (shared slot and queue with Gradle): call job_wait with a large tail_lines and search the log for "error:" and "warning:", then pio_artifacts(path, environment) for firmware.bin, littlefs.bin, etc.
 Builds run with CI=1; the first build downloads ~1 GB of toolchains. No USB here: upload/monitor targets can't work, flash the .bin another way (over Wi-Fi or from a computer)."""
-server = MCPServer("android-dev", version="0.2.1", instructions=INSTRUCTIONS)
+server = MCPServer("android-dev", version="0.3.0", instructions=INSTRUCTIONS)
 
 
 def tool(description):
@@ -79,7 +79,8 @@ async def status() -> list:
     try: disk = shutil.disk_usage("/data").free
     except OSError: disk = None
     info = {**setup_state, "java_version": java_version, "sdk_path": str(ANDROID_HOME), "disk_free_bytes": disk,
-            "adb_devices": devices, "running_job": jobs.CURRENT.get("id") if jobs.CURRENT and jobs.CURRENT.get("state") == "running" else None}
+            "adb_devices": devices, "running_job": jobs.CURRENT.get("id") if jobs.CURRENT and jobs.CURRENT.get("state") == "running" else None,
+            "queued_jobs": jobs.queue_info()["queued"]}
     return text_result(info)
 
 
@@ -124,7 +125,8 @@ async def gradle_wrapper(project: str, gradle_version: str | None = None) -> lis
     return text_result({"exit_code": p.returncode, "output": "\n".join(output[-100:]), "truncated": len(output) > 100 or any("earlier output truncated" in line for line in output)})
 
 
-@tool("Run Gradle tasks asynchronously in a project; one job runs at a time.")
+@tool("Run Gradle tasks asynchronously in a project. One job runs at a time; if another is running, this one is queued "
+      "(up to 5 waiting) and starts by itself. Then call job_wait.")
 async def gradle_run(project: str, tasks: list[str], args: list[str] = [], signing_keystore: str | None = None) -> list:
     path = project_path(project)
     if not (path / "gradlew").is_file(): raise ValueError("Project has no ./gradlew; run gradle_wrapper first")
@@ -140,7 +142,7 @@ async def gradle_run(project: str, tasks: list[str], args: list[str] = [], signi
     return text_result(jobs.start_job(project, ["sh", "./gradlew", *tasks, *args], env, JOB_TIMEOUT))
 
 
-@tool("Run a PlatformIO build asynchronously (one job at a time; poll job_status).")
+@tool("Run a PlatformIO build asynchronously (shares the one-at-a-time queue with Gradle; then call job_wait).")
 async def pio_run(path: str, environment: str | None = None, targets: list[str] = []) -> list:
     project = pio_project_path(path)
     if environment is not None and not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", environment): raise ValueError("Invalid PlatformIO environment")
@@ -172,7 +174,7 @@ async def job_wait(job_id: str, timeout_seconds: int = 45, tail_lines: int = 60)
         await asyncio.sleep(2)
 
 
-@tool("Cancel a running Gradle build and its child process group.")
+@tool("Cancel a running build (and its child process group) or remove a queued one from the queue.")
 async def job_cancel(job_id: str) -> list:
     return text_result(jobs.cancel(job_id))
 

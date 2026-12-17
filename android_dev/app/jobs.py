@@ -16,6 +16,10 @@ JOBS.mkdir(parents=True, exist_ok=True)
 LOCK = threading.Lock()
 CURRENT = None
 RECORDS = {}
+# Jobs waiting for the single build slot, oldest first. Held in memory only: an app restart drops them.
+QUEUE = []
+MAX_QUEUE = 5
+PRIVATE_KEYS = ("process", "launch")
 REDACT_KEYS = ("ANDROID_SIGNING_STORE_PASSWORD", "ANDROID_SIGNING_KEY_PASSWORD")
 
 
@@ -40,7 +44,7 @@ def publish_state(record, tail=None):
     already redacted). Keeps the newest 50. Never raises: the build matters more than the note."""
     try:
         JOB_STATES.mkdir(parents=True, exist_ok=True)
-        info = {k: record.get(k) for k in ("id", "state", "returncode", "started", "finished", "error") if record.get(k) is not None}
+        info = {k: record.get(k) for k in ("id", "state", "project", "returncode", "queued_at", "started", "finished", "error") if record.get(k) is not None}
         if tail is not None: info["log_tail"] = tail
         tmp = JOB_STATES / f".{record['id']}.tmp"
         tmp.write_text(json.dumps(info), encoding="utf-8")
@@ -65,6 +69,7 @@ def _run_job(job_id, command, cwd, env, timeout, record):
     global CURRENT
     log_path = JOBS / f"{job_id}.log"
     started = time.time()
+    record["started"] = started
     try:
         with log_path.open("wb") as out:
             argv = command if command[:1] == ["nice"] else ["nice", "-n", "10", *command]
@@ -150,28 +155,60 @@ def _run_job(job_id, command, cwd, env, timeout, record):
         except OSError: tail = []
         publish_state(record, tail)
         with LOCK:
-            CURRENT = None
-            (JOBS / "state.json").write_text(json.dumps({"running": None}))
             logs = sorted(JOBS.glob("*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
             for old in logs[20:]: old.unlink(missing_ok=True)
+            # Only the job holding the slot frees it and starts the next one.
+            if CURRENT is record:
+                CURRENT = None
+                (JOBS / "state.json").write_text(json.dumps({"running": None}))
+                _start_next_locked()
+
+
+def _launch_locked(record):
+    """Start a queued record. Caller holds LOCK and has checked the slot is free."""
+    global CURRENT
+    CURRENT = record
+    command, cwd, env, timeout = record.pop("launch")
+    thread = threading.Thread(target=_run_job, args=(record["id"], command, cwd, env, timeout, record), daemon=True)
+    thread.start()
+
+
+def _start_next_locked():
+    while QUEUE:
+        record = QUEUE.pop(0)
+        if record.get("cancelled"): continue
+        _launch_locked(record)
+        return
 
 
 def start_job(project, command, env=None, timeout=None, cwd=None):
-    global CURRENT
+    """Run the job now if the slot is free, otherwise queue it (up to MAX_QUEUE waiting)."""
     path = project_path(project) if cwd is None else cwd
     gradle_properties()
+    merged = os.environ.copy()
+    if env: merged.update(env)
     with LOCK:
-        if CURRENT and CURRENT.get("state") in ("queued", "running"):
-            return {"error": f"Job {CURRENT['id']} is already running"}
+        busy = CURRENT is not None and CURRENT.get("state") in ("queued", "running")
+        waiting = [r for r in QUEUE if not r.get("cancelled")]
+        if busy and len(waiting) >= MAX_QUEUE:
+            return {"error": f"Build queue is full ({MAX_QUEUE} waiting behind job {CURRENT['id']}); try again later"}
         job_id = uuid.uuid4().hex[:12]
-        merged = os.environ.copy()
-        if env: merged.update(env)
-        record = {"id": job_id, "state": "queued", "started": time.time(), "process": None}
-        CURRENT = record
+        record = {"id": job_id, "state": "queued", "project": project, "queued_at": time.time(), "process": None,
+                  "launch": (command, path, merged, timeout or JOB_TIMEOUT)}
         RECORDS[job_id] = record
-    thread = threading.Thread(target=_run_job, args=(job_id, command, path, merged, timeout or JOB_TIMEOUT, record), daemon=True)
-    thread.start()
-    return {"job_id": job_id, "state": "queued"}
+        if not busy:
+            _launch_locked(record)
+            return {"job_id": job_id, "state": "queued"}
+        QUEUE.append(record)
+        publish_state(record)
+        return {"job_id": job_id, "state": "queued", "position": len(waiting) + 1, "running": CURRENT["id"],
+                "note": "Another job is running; this one starts automatically when the jobs ahead finish. Use job_wait as usual."}
+
+
+def queue_info():
+    with LOCK:
+        return {"running": CURRENT["id"] if CURRENT and CURRENT.get("state") in ("queued", "running") else None,
+                "queued": [{"id": r["id"], "project": r.get("project")} for r in QUEUE if not r.get("cancelled")]}
 
 
 def status(job_id, tail_lines=100):
@@ -182,7 +219,9 @@ def status(job_id, tail_lines=100):
     data = path.read_bytes() if path.exists() else b""
     lines = data.decode(errors="replace").splitlines()
     tail_lines = max(1, min(int(tail_lines), 1000))
-    info = {k: v for k, v in (record or {}).items() if k != "process"}
+    info = {k: v for k, v in (record or {}).items() if k not in PRIVATE_KEYS}
+    if record and record in QUEUE:
+        info["position"] = [r for r in QUEUE if not r.get("cancelled")].index(record) + 1
     if not info:
         info = {"id": job_id, "state": "lost" if json.loads((JOBS / "state.json").read_text()).get("running") == job_id else "finished_unknown"}
     info["log"] = "\n".join(lines[-tail_lines:])
@@ -192,7 +231,15 @@ def status(job_id, tail_lines=100):
 
 def cancel(job_id):
     if not re.fullmatch(r"[0-9a-f]{12}", job_id): return {"error": "Invalid job id"}
+    with LOCK:
+        for record in QUEUE:
+            if record["id"] == job_id and not record.get("cancelled"):
+                QUEUE.remove(record)
+                record.pop("launch", None)
+                record.update(cancelled=True, state="cancelled", finished=time.time())
+                publish_state(record, [])
+                return {"job_id": job_id, "state": "cancelled"}
     if not CURRENT or CURRENT.get("id") != job_id or CURRENT.get("state") not in ("queued", "running"):
-        return {"error": "No running job with that id"}
+        return {"error": "No running or queued job with that id"}
     CURRENT["cancelled"] = True
     return {"job_id": job_id, "state": "cancelling"}
