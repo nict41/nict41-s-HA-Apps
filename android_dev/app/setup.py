@@ -13,8 +13,8 @@ from config import ANDROID_HOME, GRADLE, LICENSE_ACCEPTED
 CMDLINE_URL = "https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip"
 CMDLINE_SIZE = 181052239
 CMDLINE_SHA1 = "e025545c62a8e64c7559119566a569fb1dec5f60"
-GRADLE_URL = "https://services.gradle.org/distributions/gradle-9.8.2-bin.zip"
-GRADLE_SHA256 = "21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607"
+GRADLE_URL = "https://services.gradle.org/distributions/gradle-9.9.0-bin.zip"
+GRADLE_SHA256 = "0b00b0ffe07c4d4789c12d4935a44a7057d55774b7540bd4a3f76f336deb177a"
 GRADLE_DIR = GRADLE.parent.parent
 state = {"setup": "waiting_for_license" if not LICENSE_ACCEPTED else "pending", "last_error": None}
 lock = threading.Lock()
@@ -89,7 +89,7 @@ def sdk_setup():
             if not sdkmanager.exists():
                 _install_zip(CMDLINE_URL, cmdtools, CMDLINE_SIZE, "sha1", CMDLINE_SHA1, "cmdline-tools")
             if not (GRADLE_DIR / "bin" / "gradle").exists():
-                _install_zip(GRADLE_URL, GRADLE_DIR, algorithm="sha256", digest=GRADLE_SHA256, strip_dir="gradle-9.8.2")
+                _install_zip(GRADLE_URL, GRADLE_DIR, algorithm="sha256", digest=GRADLE_SHA256, strip_dir="gradle-9.9.0")
             env = os.environ.copy()
             env["ANDROID_HOME"] = str(ANDROID_HOME)
             lic = process.run([str(sdkmanager), "--licenses"], input="y\n" * 100, timeout=180, env=env, max_bytes=12000)

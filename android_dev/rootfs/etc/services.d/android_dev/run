@@ -9,7 +9,7 @@ export ANDROID_SDK_ROOT=/data/android-sdk
 export GRADLE_USER_HOME=/data/gradle
 export ANDROID_USER_HOME=/data/adb
 export HOME=/data/adb
-export PATH="/data/tools/gradle-9.8.2/bin:/data/android-sdk/platform-tools:$PATH"
+export PATH="/data/tools/gradle-9.9.0/bin:/data/android-sdk/platform-tools:$PATH"
 # ccache for NDK/CMake builds that set it as their compiler launcher. Paths are hashed relative to the
 # projects root, so a fresh .cxx/<hash> folder (new Gradle, AGP or CMake arguments) still hits the cache.
 export CCACHE_DIR=/data/ccache

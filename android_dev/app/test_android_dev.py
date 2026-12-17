@@ -228,7 +228,9 @@ def test_start_job_with_cwd_is_still_single_flight(tmp_path, monkeypatch):
     jobs.CURRENT = None
     first = jobs.start_job("esp", [sys.executable, "-c", "import time; time.sleep(10)"], timeout=5, cwd=cwd)
     assert first["job_id"]
-    assert "already running" in jobs.start_job("esp", ["/bin/true"], cwd=cwd)["error"]
+    second = jobs.start_job("esp", ["/bin/true"], cwd=cwd)
+    assert second["position"] == 1 and second["running"] == first["job_id"]
+    assert jobs.cancel(second["job_id"])["state"] == "cancelled"
     jobs.cancel(first["job_id"])
     for _ in range(60):
         if jobs.status(first["job_id"])["state"] == "cancelled": break
@@ -245,7 +247,9 @@ def test_job_single_flight_cancel_timeout_and_redaction(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "gradle_properties", lambda: None)
     first = jobs.start_job("p", [sys.executable, "-c", "import time; time.sleep(10)"], timeout=5)
     assert first["job_id"]
-    assert "already running" in jobs.start_job("p", ["/bin/true"])["error"]
+    queued = jobs.start_job("p", ["/bin/true"])
+    assert queued["state"] == "queued" and queued["position"] == 1
+    assert jobs.cancel(queued["job_id"])["state"] == "cancelled"
     time.sleep(.15)
     jobs.cancel(first["job_id"])
     for _ in range(40):
@@ -460,3 +464,59 @@ def test_tap_text_prefers_an_exact_match(monkeypatch):
     monkeypatch.setattr(adb, "_dump", lambda device: dump)
     monkeypatch.setattr(adb, "device_run", lambda device, args, *a, **k: taps.append(args) or "")
     assert adb.tap_text(None, "Not sure", wait_seconds=0)["tapped"] == "Not sure"
+
+
+def _queue_env(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "DATA", tmp_path)
+    monkeypatch.setattr(jobs, "JOBS", tmp_path / "jobs"); jobs.JOBS.mkdir()
+    monkeypatch.setattr(jobs, "JOB_STATES", tmp_path / "states")
+    project = tmp_path / "p"; project.mkdir()
+    monkeypatch.setattr(jobs, "project_path", lambda _name: project)
+    monkeypatch.setattr(jobs, "gradle_properties", lambda: None)
+    jobs.CURRENT = None
+    jobs.QUEUE.clear()
+    return project
+
+
+def _wait_state(job_id, states, tries=200):
+    for _ in range(tries):
+        info = jobs.status(job_id)
+        if info["state"] in states: return info
+        time.sleep(.05)
+    return jobs.status(job_id)
+
+
+def test_queued_jobs_run_in_order_after_the_running_one(tmp_path, monkeypatch):
+    project = _queue_env(tmp_path, monkeypatch)
+    marker = project / "order.txt"
+    write = lambda tag: [sys.executable, "-c", f"open({str(marker)!r}, 'a').write({tag!r})"]
+    first = jobs.start_job("p", [sys.executable, "-c", "import time; time.sleep(.4)"], timeout=10)
+    second = jobs.start_job("p", write("b"), timeout=10)
+    third = jobs.start_job("p", write("c"), timeout=10)
+    assert (second["position"], third["position"]) == (1, 2)
+    assert jobs.status(third["job_id"])["position"] == 2
+    assert "launch" not in jobs.status(third["job_id"])
+    assert jobs.queue_info()["queued"] == [{"id": second["job_id"], "project": "p"}, {"id": third["job_id"], "project": "p"}]
+    assert _wait_state(third["job_id"], ("succeeded", "failed"))["state"] == "succeeded"
+    assert _wait_state(first["job_id"], ("succeeded",))["state"] == "succeeded"
+    assert marker.read_text() == "bc"
+    assert jobs.queue_info() == {"running": None, "queued": []}
+    state = json.loads((tmp_path / "states" / f"{third['job_id']}.json").read_text())
+    assert state["state"] == "succeeded" and state["queued_at"] <= state["started"]
+
+
+def test_cancelled_queued_job_never_runs_and_queue_has_a_limit(tmp_path, monkeypatch):
+    project = _queue_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(jobs, "MAX_QUEUE", 2)
+    marker = project / "ran.txt"
+    first = jobs.start_job("p", [sys.executable, "-c", "import time; time.sleep(.4)"], timeout=10)
+    skipped = jobs.start_job("p", [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('x')"], timeout=10)
+    kept = jobs.start_job("p", ["/bin/true"], timeout=10)
+    assert "queue is full" in jobs.start_job("p", ["/bin/true"])["error"]
+    assert jobs.cancel(skipped["job_id"])["state"] == "cancelled"
+    assert jobs.status(kept["job_id"])["position"] == 1
+    assert json.loads((tmp_path / "states" / f"{skipped['job_id']}.json").read_text())["state"] == "cancelled"
+    assert _wait_state(kept["job_id"], ("succeeded", "failed"))["state"] == "succeeded"
+    assert not marker.exists()
+    assert jobs.status(skipped["job_id"])["state"] == "cancelled"
+    assert "error" in jobs.cancel(skipped["job_id"])

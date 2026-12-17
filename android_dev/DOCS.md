@@ -26,7 +26,7 @@ This HA host has no `/dev/kvm`, so Android emulators are not supported. Use a re
 
 ## Typical workflow
 
-Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrapper` once, then start a build with `gradle_run`. It returns a job id straight away, so call `job_wait` (it returns as soon as the build finishes, waiting 45 s per call by default) and then use `list_artifacts`. Each build also writes `/share/android_dev/jobs/<job_id>.json` when it starts and ends, so anything that can read `/share` can wait for that file instead. Only one job runs at a time. Install with `install_apk`, then use `launch`, `logcat`, `screenshot`, `ui_dump` and `adb_pull`. To press something, `tap_text` finds it by its text or description and waits for it; `tap` takes device pixels (the screenshot result says how much the preview is scaled). `adb_push` copies a test file from `/share/android_dev/testdata` onto the device (into `/data/local/tmp/` or `/sdcard/` only). `input_text` is ASCII only, and a literal `%s` types a space. AGP 9.5.0, compileSdk 36 and Gradle 9.8.2 are known to work on JDK 21.
+Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrapper` once, then start a build with `gradle_run`. It returns a job id straight away, so call `job_wait` (it returns as soon as the build finishes, waiting 45 s per call by default) and then use `list_artifacts`. Each build also writes `/share/android_dev/jobs/<job_id>.json` when it starts and ends, so anything that can read `/share` can wait for that file instead. Only one job runs at a time. A job started while another is running is queued (up to 5 waiting) and starts by itself; the reply gives its `position`, and `job_wait` works the same. `job_cancel` removes a queued job. Restarting the app drops queued jobs. Install with `install_apk`, then use `launch`, `logcat`, `screenshot`, `ui_dump` and `adb_pull`. To press something, `tap_text` finds it by its text or description and waits for it; `tap` takes device pixels (the screenshot result says how much the preview is scaled). `adb_push` copies a test file from `/share/android_dev/testdata` onto the device (into `/data/local/tmp/` or `/sdcard/` only). `input_text` is ASCII only, and a literal `%s` types a space. AGP 9.5.0, compileSdk 36 and Gradle 9.9.0 are known to work on JDK 21.
 
 ## Faster builds
 
@@ -36,6 +36,7 @@ The host has 4 slow cores, so what a build runs matters more than any setting:
 - Run tests in their own job when you need them, not bundled into every build.
 - Turn on `org.gradle.configuration-cache=true` and `org.gradle.caching=true` in the project's `gradle.properties`.
 - Native code: build only the ABI you need (`arm64-v8a` for a phone, `x86_64` for an emulator), and use ccache (below).
+- Keep every project on the same Gradle version (the wrapper's `distributionUrl`). Gradle daemons can only be reused by the same version, so switching between projects on different versions starts a cold daemon and keeps two in memory.
 - Don't run `clean`: it throws away everything the caches and incremental compilers would reuse.
 - Pass `--profile` to see where the time goes; the report is written to `build/reports/profile/` in the project.
 
@@ -90,8 +91,8 @@ colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
 - Telemetry is off.
 - Builds run as root inside this app, so `.pio/` (and `web/node_modules/` for EleksTube) in the project
   are created by root. Both are in the projects' `.gitignore`.
-- Gradle and PlatformIO share **one job slot**: a second `pio_run` or `gradle_run` returns an error
-  while a job is running. The timeout is the `gradle_job_timeout_minutes` option.
+- Gradle and PlatformIO share **one job slot and its queue**: a `pio_run` or `gradle_run` started while
+  a job is running waits in the queue and starts by itself. The timeout is the `gradle_job_timeout_minutes` option.
 
 ### Limits
 
@@ -102,7 +103,7 @@ colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
 
 ## Projects, artifacts and signing
 
-Projects live in `/share/android_dev/projects`; screenshots are written to `/share/android_dev/screenshots`. SDK files live in `/data/android-sdk`, Gradle downloads in `/data/gradle`, the pinned Gradle executable in `/data/tools/gradle-9.8.2`, adb keys in `/data/adb`, build logs in `/data/jobs`, the C/C++ compiler cache in `/data/ccache`, and signing materials in `/data/keystores`.
+Projects live in `/share/android_dev/projects`; screenshots are written to `/share/android_dev/screenshots`. SDK files live in `/data/android-sdk`, Gradle downloads in `/data/gradle`, the pinned Gradle executable in `/data/tools/gradle-9.9.0`, adb keys in `/data/adb`, build logs in `/data/jobs`, the C/C++ compiler cache in `/data/ccache`, and signing materials in `/data/keystores`.
 
 Create a signing keystore with `keystore_create`. The tool returns its SHA-256 fingerprint, never its generated passwords. To sign with Gradle, provide `signing_keystore` to `gradle_run` and read the injected environment variables in your Android `signingConfigs`:
 
