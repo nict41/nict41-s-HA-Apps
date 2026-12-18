@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Compose buttons: the click and the enabled state sit on an unlabelled parent of the Text. A label now takes both from its nearest clickable parent, so `ui_dump` lists "Update" as `btn`, a disabled button's label shows `[off]`, and `tap_text` waits instead of tapping a disabled button.
+
 ## 0.3.2
 
 Faster, cheaper screen reading for agents.

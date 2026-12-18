@@ -174,6 +174,24 @@ def parse_xml(xml):
 def label_of(n): return (n["text"] or n["desc"]).strip()
 
 
+def tree_links(nodes):
+    """(parent, clicker): each node's parent index, and the index of the nearest clickable node at or above it.
+    Compose puts the click (and enabled=false) on an unlabelled parent of the Text, so a label's tap kind and
+    enabled state come from that clicker."""
+    parent, clicker, stack = [None] * len(nodes), [None] * len(nodes), []
+    for i, n in enumerate(nodes):
+        while stack and (nodes[stack[-1]]["depth"] >= n["depth"] or nodes[stack[-1]]["window"] != n["window"]): stack.pop()
+        parent[i] = stack[-1] if stack else None
+        clicker[i] = i if n["clickable"] else (clicker[parent[i]] if parent[i] is not None else None)
+        stack.append(i)
+    return parent, clicker
+
+
+def usable(nodes, i, clicker):
+    c = clicker[i]
+    return nodes[i]["enabled"] and (c is None or nodes[c]["enabled"])
+
+
 def centre(n):
     x1, y1, x2, y2 = n["bounds"]
     return (x1 + x2) // 2, (y1 + y2) // 2
@@ -184,7 +202,8 @@ def match_nodes(nodes, text, exact=False):
     A label inside a node that can't be clicked is matched too: the tap at its centre reaches the clickable parent."""
     want = text.strip().lower()
     found, seen = [], []
-    for n in nodes:
+    _parent, clicker = tree_links(nodes)
+    for i, n in enumerate(nodes):
         for label in (n["text"].strip(), n["desc"].strip()):
             if not label: continue
             seen.append(label)
@@ -192,7 +211,7 @@ def match_nodes(nodes, text, exact=False):
             x1, y1, x2, y2 = n["bounds"]
             if hit and x2 > x1 and y2 > y1:
                 x, y = centre(n)
-                found.append({"label": label, "x": x, "y": y, "enabled": n["enabled"]})
+                found.append({"label": label, "x": x, "y": y, "enabled": usable(nodes, i, clicker)})
                 break
     return found, seen
 
@@ -223,11 +242,7 @@ def current_nodes(device, idle_ms=300):
 def compact(nodes, include_system=False):
     """One line per element an agent can read or act on: 'x,y kind "label" #id [flags]'. x,y is the tap point in
     device pixels. Layout-only nodes are left out, and so are system bars unless include_system."""
-    parent, stack = [None] * len(nodes), []
-    for i, n in enumerate(nodes):
-        while stack and (nodes[stack[-1]]["depth"] >= n["depth"] or nodes[stack[-1]]["window"] != n["window"]): stack.pop()
-        parent[i] = stack[-1] if stack else None
-        stack.append(i)
+    parent, clicker = tree_links(nodes)
     labelled_below = [False] * len(nodes)
     for i in range(len(nodes) - 1, -1, -1):
         if parent[i] is not None and (label_of(nodes[i]) or labelled_below[i]): labelled_below[parent[i]] = True
@@ -244,7 +259,7 @@ def compact(nodes, include_system=False):
             hidden += 1; continue
         if n["editable"]: kind = "edit"
         elif n["checked"] is not None: kind = "switch" if "Switch" in n["cls"] else "check"
-        elif n["clickable"]: kind = "btn"
+        elif n["clickable"] or (label and clicker[i] is not None): kind = "btn"
         elif n["scrollable"]: kind = "scroll"
         else: kind = "text"
         x, y = centre(n)
@@ -257,7 +272,7 @@ def compact(nodes, include_system=False):
         if n["text"] and n["desc"] and n["desc"] != n["text"]: parts.append("desc " + json.dumps(n["desc"][:60], ensure_ascii=False))
         if n["id"]: parts.append("#" + n["id"].split(":id/")[-1])
         if kind == "scroll": parts.append(f"area {x1},{y1}-{x2},{y2}")
-        flags = [f for f, on in (("off", not n["enabled"]), ("on", n["checked"] is True), ("selected", n["selected"]),
+        flags = [f for f, on in (("off", not usable(nodes, i, clicker)), ("on", n["checked"] is True), ("selected", n["selected"]),
                                  ("focused", n["focused"]), ("password", n["password"])) if on]
         if flags: parts.append("[" + " ".join(flags) + "]")
         line = " ".join(parts)

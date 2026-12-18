@@ -551,12 +551,25 @@ def test_compact_lists_useful_elements_with_tap_points():
     lines = out.splitlines()
     assert lines[0].startswith("app: com.nicholastoo.hkgo | keyboard shown") and "1 system-bar elements hidden" in lines[0]
     assert '540,260 edit hint "Where to?" #to [focused]' in lines
-    assert '290,450 text "Find journeys"' in lines  # the label, not its unlabelled clickable parent
-    assert not any(line.startswith("290,450 btn") for line in lines)
+    assert '290,450 btn "Find journeys"' in lines  # the label (as a button), not its unlabelled clickable parent
+    assert sum(line.startswith("290,450 ") for line in lines) == 1
     assert '820,450 switch "Step-free" [on]' in lines and '950,1150 btn "Bigger map" [off]' in lines
     assert any(line.startswith("540,1300 scroll") for line in lines)
     assert "Zero size" not in out and '"q"' not in out and "5:05" not in out
     assert "5:05" in adb.compact(nodes, include_system=True)
+
+
+def test_compose_label_takes_click_and_disabled_state_from_its_parent(monkeypatch):
+    dump = """<hierarchy><node text="" clickable="true" enabled="false" bounds="[0,0][400,100]">
+<node text="Find journeys" clickable="false" enabled="true" bounds="[20,20][380,80]" /></node>
+<node text="" clickable="true" enabled="true" bounds="[0,200][400,300]">
+<node text="Update" clickable="false" enabled="true" bounds="[20,220][380,280]" /></node></hierarchy>"""
+    lines = adb.compact(adb.parse_xml(dump)).splitlines()
+    assert '200,50 btn "Find journeys" [off]' in lines and '200,250 btn "Update"' in lines
+    taps = []
+    monkeypatch.setattr(adb, "current_nodes", lambda device, idle_ms=300: (adb.parse_xml(dump), False))
+    monkeypatch.setattr(adb, "device_run", lambda device, args, *a, **k: taps.append(args) or "")
+    assert "error" in adb.tap_text(None, "Find journeys", wait_seconds=0) and taps == []
 
 
 def test_parse_xml_matches_helper_shape():
