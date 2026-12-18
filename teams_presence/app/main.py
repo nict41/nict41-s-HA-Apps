@@ -36,13 +36,19 @@ log = logging.getLogger("teams_presence")
 
 TEAMS_URL = os.environ.get("TEAMS_URL", "https://teams.microsoft.com/v2/")
 POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "5"))
-RELOAD_HOURS = int(os.environ.get("RELOAD_HOURS", "24"))
+RELOAD_HOURS = int(os.environ.get("RELOAD_HOURS", "1"))
 PROFILE = Path(os.environ.get("PROFILE_DIR", "/data/chromium"))
 DISPLAY = ":99"
 WIDTH, HEIGHT = 1280, 800
 RUN_AS = "teams"
 # Reload when Teams has shown no status for this long (stuck or crashed tab).
 STUCK_SECONDS = 300
+# Teams web can keep showing "In a call" (or a meeting) after it has ended, e.g. when the call was on
+# another device. A busy status unchanged for this long is checked by reloading the page.
+STALE_BUSY_SECONDS = int(os.environ.get("STALE_BUSY_MINUTES", "30")) * 60
+# After a reload the app starts, the page shows no status for a few seconds. The last status is kept
+# for up to this long, so a reload doesn't flash "Unknown" into Home Assistant.
+HOLD_SECONDS = 90
 
 
 def chromium_binary() -> str:
@@ -153,6 +159,8 @@ class Reader:
         self.updated: float | None = None
         self.last_found = time.monotonic()
         self.last_reload = time.monotonic()
+        self.status_since = time.monotonic()    # when presence.status last changed
+        self.hold_until = 0.0                   # keep the last status until then (see HOLD_SECONDS)
         self._last_labels: list[str] | None = None
         self._last_call: tuple | None = None
         self._last_url_kind = ""
@@ -202,6 +210,10 @@ class Reader:
         now = time.monotonic()
         if new.signed_in is not None:
             self.last_found = now
+        elif kind != "sign-in" and now < self.hold_until and self.presence.signed_in is not None:
+            new = self.presence     # reloading: keep the last status (a sign-in page always comes through)
+        if new.status != self.presence.status:
+            self.status_since = now
         if new != self.presence:
             log.info("Status: %s (%s)", new.status, new.availability)
         self.presence = new
@@ -213,17 +225,28 @@ class Reader:
             return
         if kind == "teams" and now - self.last_found > STUCK_SECONDS and now - self.last_reload > STUCK_SECONDS:
             log.warning("No status for %d minutes; reloading Teams", STUCK_SECONDS // 60)
-            self.last_reload = now
+            self._reloading(now)
             await self.cdp.reload()
         elif kind == "other" and now - self.last_reload > STUCK_SECONDS:
             log.info("Browser left Teams; going back to %s", TEAMS_URL)
-            self.last_reload = now
+            self._reloading(now)
             await self.cdp.navigate(TEAMS_URL)
-        elif RELOAD_HOURS and kind == "teams" and now - self.last_reload > RELOAD_HOURS * 3600:
-            log.info("Scheduled reload of Teams")
-            self.last_reload = now
+        elif (STALE_BUSY_SECONDS and kind == "teams" and self.presence.in_call
+              and now - self.status_since > STALE_BUSY_SECONDS and now - self.last_reload > STALE_BUSY_SECONDS):
+            log.info("'%s' for %d minutes; reloading Teams to check it",
+                     self.presence.status, int(now - self.status_since) // 60)
+            self._reloading(now)
             self.last_found = now
             await self.cdp.reload()
+        elif RELOAD_HOURS and kind == "teams" and now - self.last_reload > RELOAD_HOURS * 3600:
+            log.info("Scheduled reload of Teams")
+            self._reloading(now)
+            self.last_found = now
+            await self.cdp.reload()
+
+    def _reloading(self, now: float) -> None:
+        self.last_reload = now
+        self.hold_until = now + HOLD_SECONDS
 
     async def run(self) -> None:
         failures = 0

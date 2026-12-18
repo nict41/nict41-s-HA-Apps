@@ -87,7 +87,9 @@ If the browser is on a Microsoft sign-in page (login.microsoftonline.com and sim
 
 - If Chromium, the virtual screen or the screen server stops, it is restarted within a few seconds.
 - If Teams shows no status for 5 minutes, the page is reloaded. If the browser has wandered off Teams, it goes back.
-- Every `reload_hours` (default 24) the page is reloaded to keep Teams web from slowing down over time.
+- If a busy status (In a call, In a meeting, Presenting) hasn't changed for 30 minutes, the page is reloaded to check it. Teams web sometimes keeps showing a call after it has ended, for example when the call was on another device.
+- Every `reload_hours` (default 1) the page is reloaded, to catch a status that has gone stale and to keep Teams web from slowing down over time.
+- While a reload the app started is loading (up to 90 seconds), the last status is kept, so Home Assistant doesn't see a brief "Unknown". A sign-in page always comes through straight away.
 - The app **never** reloads while you are on the sign-in page, so it can't interrupt you mid sign-in.
 
 ### What goes over MQTT
@@ -104,7 +106,7 @@ If the browser is on a Microsoft sign-in page (login.microsoftonline.com and sim
 |---|---|---|
 | `teams_url` | `https://teams.microsoft.com/v2/` | Page the browser opens |
 | `poll_seconds` | 2 | How often the page is read |
-| `reload_hours` | 24 | Reload Teams this often to keep it healthy (0 = never). Never while you are signing in |
+| `reload_hours` | 1 | Reload Teams this often to keep the status fresh (0 = never). Never while you are signing in |
 | `debug` | false | Log the labels found on the profile control each time they change |
 
 ## Troubleshooting
