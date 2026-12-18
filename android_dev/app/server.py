@@ -45,7 +45,7 @@ Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-
 ESP32 firmware (PlatformIO 6.2.0): pio_run(path, environment, targets) takes the project's ABSOLUTE path (it must contain platformio.ini) under an allowed root: {', '.join(str(root) for root in PIO_ROOTS)}.
 It only starts a job (shared slot and queue with Gradle): call job_wait with a large tail_lines and search the log for "error:" and "warning:", then pio_artifacts(path, environment) for firmware.bin, littlefs.bin, etc.
 Builds run with CI=1; the first build downloads ~1 GB of toolchains. No USB here: upload/monitor targets can't work, flash the .bin another way (over Wi-Fi or from a computer)."""
-server = MCPServer("android-dev", version="0.3.2", instructions=INSTRUCTIONS)
+server = MCPServer("android-dev", version="0.3.3", instructions=INSTRUCTIONS)
 
 
 def tool(description):
