@@ -1,7 +1,7 @@
 # Pinned by digest so a Home Assistant rebuild can't reuse a cached,
 # unpatched base layer. The digest is the multi-arch index for the
-# wordpress:php8.3-apache image published 2026-11-08.
-FROM wordpress:php8.3-apache@sha256:9001ea7dafd2bc3f05d068e6413b0edd2a116eeed4dfe9e08b6bd718dee4960a
+# wordpress:php8.3-apache image published 2026-12-17 (PHP 8.3.38).
+FROM wordpress:php8.3-apache@sha256:572ef519ee464a6c39a3dbbfb2920c82b43298993bd58e085065bc475c47cb39
 
 ARG BASHIO_VERSION="0.19.0"
 

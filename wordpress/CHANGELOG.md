@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.10
+
+- Security: PHP 8.3.38, from the wordpress:php8.3-apache image published 2026-12-17 (new digest pin). It fixes the 15 vulnerabilities in PHP's 17 December security release, five of them critical, including two in the Apache module this image uses.
+
 ## 1.1.9
 
 - Security: rebuild on the wordpress:php8.3-apache image published 2026-11-08 (new digest pin), and run `apt-get upgrade` at build time so OS packages pick up the security fixes Debian has published since the base image was built.
