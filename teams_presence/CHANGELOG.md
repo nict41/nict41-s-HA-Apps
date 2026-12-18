@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- **A stuck "In a call" no longer lasts all day.** Teams web can keep showing a call or meeting after it has ended, for example when the call was on another device. A busy status that hasn't changed for 30 minutes is now checked by reloading the page.
+- **The page is reloaded every hour by default** (`reload_hours` was 24), to catch other statuses that go stale. If you set `reload_hours` yourself, your value is kept.
+- **No "Unknown" during a reload:** while a reload the app started is loading (up to 90 seconds), the last status is kept, so automations that follow your status don't flicker. A sign-in page still comes through at once.
+
 ## 0.2.1
 
 - Caller fix: a call from an unsaved number now shows the number. It used to show a button label such as "More options".

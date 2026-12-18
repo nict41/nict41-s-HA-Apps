@@ -7,7 +7,7 @@ configuration:
     description: How often your status is read from the page.
   reload_hours:
     name: Reload Teams every (hours)
-    description: Reload the Teams page this often to keep it healthy. 0 turns it off. Never reloads while you are on the sign-in page.
+    description: Reload the Teams page this often to keep your status fresh (1 is recommended). 0 turns it off. Never reloads while you are on the sign-in page.
   debug:
     name: Debug logging
     description: Log what the app finds on the page each time it changes.
