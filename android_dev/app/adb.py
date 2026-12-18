@@ -1,12 +1,16 @@
 import base64
+import json
+import logging
 import re
 import subprocess
 import time
 import uuid
 from io import BytesIO
 from PIL import Image
-from config import PULLS, SCREENSHOTS, TESTDATA
+from config import PULLS, SCREENSHOTS, TESTDATA, UI_HELPER
 import process
+
+log = logging.getLogger("android_dev")
 
 HOST_PORT = re.compile(r"^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):[0-9]{1,5}$")
 # A device path for adb_pull: no spaces or shell characters, no "..".
@@ -92,7 +96,7 @@ def type_text(device, text, chunk=5, pause=0.4):
     return "\n".join(o for o in out if o and o.strip())
 
 
-def screenshot(device=None):
+def screenshot(device=None, max_size=1280):
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     filename = f"screen-{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 1000000:06d}.png"
     path = SCREENSHOTS / filename
@@ -110,7 +114,7 @@ def screenshot(device=None):
         raise RuntimeError(data.stderr.decode(errors="replace")[-2000:])
     with Image.open(path) as im:
         width, height = im.size
-        im.thumbnail((1280, 1280))
+        im.thumbnail((max_size, max_size))
         scale = round(width / im.size[0], 3)
         buf = BytesIO(); im.save(buf, format="PNG")
     for old in sorted(SCREENSHOTS.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True)[50:]: old.unlink()
@@ -118,29 +122,82 @@ def screenshot(device=None):
 
 
 BOUNDS = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
+SYSTEM_WINDOW = 3  # AccessibilityWindowInfo.TYPE_SYSTEM: status bar, navigation bar, notification shade
+KEYBOARD_WINDOW = 2
 
 
-def find_nodes(xml, text, exact=False):
-    """Nodes of a uiautomator dump whose text or content-desc matches, as dicts with label, centre and enabled.
-    A label inside a node that can't be clicked is matched too: the tap at its centre reaches the clickable parent."""
+def _node(text="", desc="", hint="", rid="", cls="", bounds=(0, 0, 0, 0), depth=0, pkg="", window=1, **flags):
+    return {"text": text or "", "desc": desc or "", "hint": hint or "", "id": rid or "", "cls": cls or "", "bounds": tuple(bounds),
+            "depth": depth, "pkg": pkg or "", "window": window, "clickable": bool(flags.get("clickable")),
+            "enabled": flags.get("enabled", True), "editable": bool(flags.get("editable")), "scrollable": bool(flags.get("scrollable")),
+            "checked": flags.get("checked"), "selected": bool(flags.get("selected")), "focused": bool(flags.get("focused")),
+            "password": bool(flags.get("password"))}
+
+
+def flatten(tree):
+    """The UI helper's {"windows": [...]} as one node list, top-most window first (so a dialog comes before the
+    screen behind it)."""
+    out = []
+    for w in sorted(tree.get("windows", []), key=lambda w: -int(w.get("layer", 0))):
+        for n in w.get("nodes", []):
+            out.append(_node(n.get("t"), n.get("s"), n.get("h"), n.get("i"), n.get("c"), n.get("b", (0, 0, 0, 0)), n.get("d", 0),
+                             w.get("pkg"), w.get("type", 1), clickable=n.get("k"), enabled=not n.get("off"), editable=n.get("ed"),
+                             scrollable=n.get("sc"), checked=None if "ck" not in n else bool(n["ck"]), selected=n.get("sel"),
+                             focused=n.get("f"), password=n.get("pw")))
+    return out
+
+
+def parse_xml(xml):
+    """A uiautomator dump as the same node list flatten() gives."""
     import xml.etree.ElementTree as ET
-    want = text.strip().lower()
     try: root = ET.fromstring(xml)
-    except ET.ParseError: return [], []
+    except ET.ParseError: return []
+    out = []
+    def walk(element, depth):
+        for node in element.findall("node"):
+            m = BOUNDS.fullmatch(node.get("bounds") or "")
+            pkg = node.get("package") or ""
+            cls = (node.get("class") or "").rsplit(".", 1)[-1]
+            yes = lambda attr: node.get(attr) == "true"
+            out.append(_node(node.get("text"), node.get("content-desc"), node.get("hint"), node.get("resource-id"), cls,
+                             tuple(map(int, m.groups())) if m else (0, 0, 0, 0), depth, pkg,
+                             SYSTEM_WINDOW if pkg == "com.android.systemui" else 1,
+                             clickable=yes("clickable") or yes("long-clickable"), enabled=node.get("enabled") != "false",
+                             editable=cls.endswith("EditText"), scrollable=yes("scrollable"),
+                             checked=yes("checked") if yes("checkable") else None, selected=yes("selected"),
+                             focused=yes("focused"), password=yes("password")))
+            walk(node, depth + 1)
+    walk(root, 0)
+    return out
+
+
+def label_of(n): return (n["text"] or n["desc"]).strip()
+
+
+def centre(n):
+    x1, y1, x2, y2 = n["bounds"]
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def match_nodes(nodes, text, exact=False):
+    """Nodes whose text or content-desc matches, as dicts with label, centre and enabled, plus every label seen.
+    A label inside a node that can't be clicked is matched too: the tap at its centre reaches the clickable parent."""
+    want = text.strip().lower()
     found, seen = [], []
-    for node in root.iter("node"):
-        for attr in ("text", "content-desc"):
-            label = (node.get(attr) or "").strip()
+    for n in nodes:
+        for label in (n["text"].strip(), n["desc"].strip()):
             if not label: continue
             seen.append(label)
             hit = label.lower() == want if exact else want in label.lower()
-            m = BOUNDS.fullmatch(node.get("bounds") or "")
-            if hit and m:
-                x1, y1, x2, y2 = map(int, m.groups())
-                if x2 > x1 and y2 > y1:
-                    found.append({"label": label, "x": (x1 + x2) // 2, "y": (y1 + y2) // 2, "enabled": node.get("enabled") != "false"})
+            x1, y1, x2, y2 = n["bounds"]
+            if hit and x2 > x1 and y2 > y1:
+                x, y = centre(n)
+                found.append({"label": label, "x": x, "y": y, "enabled": n["enabled"]})
                 break
     return found, seen
+
+
+def find_nodes(xml, text, exact=False): return match_nodes(parse_xml(xml), text, exact)
 
 
 def _dump(device):
@@ -154,11 +211,69 @@ def _dump(device):
         except Exception: pass
 
 
+def current_nodes(device, idle_ms=300):
+    """(nodes, fast): from the UI helper (~0.1 s) when it works, else from a uiautomator dump (~2 s)."""
+    if UI_HELPER:
+        import uihelper
+        try: return flatten(uihelper.nodes(device, idle_ms)), True
+        except Exception as exc: log.warning("UI helper unavailable, using uiautomator dump: %s", exc)
+    return parse_xml(_dump(device)), False
+
+
+def compact(nodes, include_system=False):
+    """One line per element an agent can read or act on: 'x,y kind "label" #id [flags]'. x,y is the tap point in
+    device pixels. Layout-only nodes are left out, and so are system bars unless include_system."""
+    parent, stack = [None] * len(nodes), []
+    for i, n in enumerate(nodes):
+        while stack and (nodes[stack[-1]]["depth"] >= n["depth"] or nodes[stack[-1]]["window"] != n["window"]): stack.pop()
+        parent[i] = stack[-1] if stack else None
+        stack.append(i)
+    labelled_below = [False] * len(nodes)
+    for i in range(len(nodes) - 1, -1, -1):
+        if parent[i] is not None and (label_of(nodes[i]) or labelled_below[i]): labelled_below[parent[i]] = True
+    lines, hidden, last = [], 0, None
+    app = next((n["pkg"] for n in nodes if n["window"] == 1 and n["pkg"]), "")
+    keyboard = any(n["window"] == KEYBOARD_WINDOW for n in nodes)
+    for i, n in enumerate(nodes):
+        x1, y1, x2, y2 = n["bounds"]
+        if x2 <= x1 or y2 <= y1 or n["window"] == KEYBOARD_WINDOW: continue
+        label = label_of(n)
+        wanted = label or n["editable"] or n["checked"] is not None or n["scrollable"] or (n["clickable"] and not labelled_below[i])
+        if not wanted: continue
+        if n["window"] == SYSTEM_WINDOW and not include_system:
+            hidden += 1; continue
+        if n["editable"]: kind = "edit"
+        elif n["checked"] is not None: kind = "switch" if "Switch" in n["cls"] else "check"
+        elif n["clickable"]: kind = "btn"
+        elif n["scrollable"]: kind = "scroll"
+        else: kind = "text"
+        x, y = centre(n)
+        text = label.replace("\n", " / ")
+        if len(text) > 100: text = text[:99] + "…"
+        parts = [f"{x},{y}", kind]
+        if text: parts.append(json.dumps(text, ensure_ascii=False))
+        elif n["hint"]: parts.append("hint " + json.dumps(n["hint"][:60], ensure_ascii=False))
+        elif not n["id"]: parts.append(n["cls"] or "(no label)")
+        if n["text"] and n["desc"] and n["desc"] != n["text"]: parts.append("desc " + json.dumps(n["desc"][:60], ensure_ascii=False))
+        if n["id"]: parts.append("#" + n["id"].split(":id/")[-1])
+        if kind == "scroll": parts.append(f"area {x1},{y1}-{x2},{y2}")
+        flags = [f for f, on in (("off", not n["enabled"]), ("on", n["checked"] is True), ("selected", n["selected"]),
+                                 ("focused", n["focused"]), ("password", n["password"])) if on]
+        if flags: parts.append("[" + " ".join(flags) + "]")
+        line = " ".join(parts)
+        if line != last: lines.append(line)
+        last = line
+    head = f"app: {app or '?'}" + (" | keyboard shown" if keyboard else "") + f" | {len(lines)} elements, x,y = tap point in device px"
+    if hidden: head += f" | {hidden} system-bar elements hidden"
+    return "\n".join([head, *lines])
+
+
 def tap_text(device, text, exact=False, index=0, wait_seconds=10, long=False):
     deadline = time.time() + wait_seconds
     seen = []
     while True:
-        found, seen = find_nodes(_dump(device), text, exact)
+        nodes, fast = current_nodes(device)
+        found, seen = match_nodes(nodes, text, exact)
         # An exact match beats a partial one: "Not sure" means the button, not "Starting on not sure: change".
         found.sort(key=lambda n: n["label"].strip().lower() != text.strip().lower())
         ready = [n for n in found if n["enabled"]]
@@ -170,7 +285,41 @@ def tap_text(device, text, exact=False, index=0, wait_seconds=10, long=False):
         if time.time() >= deadline:
             return {"error": f"No enabled element matching {text!r}" + (f" (found {len(ready)}, index {index})" if ready else ""),
                     "visible": list(dict.fromkeys(seen))[:60]}
+        time.sleep(0.3 if fast else 1)
+
+
+def wait_for_text(device, text, gone=False, exact=False, timeout_seconds=15):
+    """Wait until an element matching text is on screen (or, with gone, no longer is)."""
+    started = time.time()
+    while True:
+        nodes, fast = current_nodes(device, idle_ms=0)
+        found, seen = match_nodes(nodes, text, exact)
+        waited = round(time.time() - started, 1)
+        if gone and not found: return {"gone": text, "seconds": waited}
+        if found and not gone: return {"found": found[0]["label"], "x": found[0]["x"], "y": found[0]["y"], "seconds": waited}
+        if waited >= timeout_seconds:
+            return {"error": f"Timed out after {timeout_seconds} s: {text!r} " + ("still shown" if gone else "not shown"),
+                    "visible": list(dict.fromkeys(seen))[:60]}
+        time.sleep(0.25 if fast else 1)
+
+
+def emulator_reset(device, timeout=120):
+    """Ask a network emulator's host to load its "clean" snapshot. The host watches for
+    /data/local/tmp/reset-to-clean and writes "OK <time>" or "FAILED <reason>" to reset-done; the adb link drops
+    during the load, so this reconnects while it waits."""
+    serial = select(device)
+    if not HOST_PORT.fullmatch(serial): raise ValueError("Reset needs a network emulator (host:port), not a USB device")
+    started = time.time()
+    device_run(serial, ["shell", "rm -f /data/local/tmp/reset-done && touch /data/local/tmp/reset-to-clean"], 20, False)
+    while time.time() - started < timeout:
         time.sleep(1)
+        try:
+            out = run(["-s", serial, "shell", "cat /data/local/tmp/reset-done 2>/dev/null"], 10, False)
+            if out.startswith(("OK", "FAILED")): return {"result": out.strip(), "seconds": round(time.time() - started, 1)}
+        except Exception: pass
+        try: run(["connect", serial], 15, False)
+        except Exception: pass
+    return {"error": f"No reset answer after {timeout} s: this emulator's host may not run the snapshot reset watcher"}
 
 
 PUSH_DIRS = ("/data/local/tmp/", "/sdcard/")

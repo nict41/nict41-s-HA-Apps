@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.2
+
+Faster, cheaper screen reading for agents.
+
+- **Fast screen reads.** A small helper app (`com.nicholastoo.uihelper`) is built on first use from source in the add-on (no Gradle), installed on the device and started on demand. It keeps one UiAutomation connection and serves the screen over `adb forward`: a read takes ~30 ms instead of the ~2 s a fresh `uiautomator dump` needs. Only the add-on can read it (random token per start, 127.0.0.1 only). It exits after 2 idle minutes; `adb_shell` commands with `am instrument` or `uiautomator`, Gradle `connected*` tasks and the new `ui_helper_stop` stop it first so tests get UiAutomation. If it can't start, reads fall back to `uiautomator dump`. Option `fast_screen_reads` turns it off.
+- **`ui_dump` is a compact list by default:** one line per element (`x,y kind "label" #id [flags]`, x,y = tap point in device pixels), leaving out layout-only nodes, the keyboard and system bars. About 1k tokens instead of ~10k for the XML. `raw=True` returns the XML as before; `include_system=True` keeps the status bar.
+- `screenshot(elements=True)` returns the picture and that list in one call; `max_size` (320-1600, default 1280) makes smaller previews.
+- New `wait_for_text(text, gone=False)`: waits until text appears or disappears, checking several times a second, instead of fixed sleeps.
+- `tap_text` uses the fast reads, so each try takes ~0.1 s instead of ~2 s.
+- `logcat(crashes_only=True)` reads just the crash buffer.
+- New `emulator_reset`: loads a network emulator's saved clean snapshot in ~15 s instead of a cold boot (the emulator's host must run the reset watcher, as 192.168.8.37:5555 does). App versions and data go back to when the snapshot was saved, and the reset is shared by every session using that emulator.
+- Instructions no longer say there is no emulator: emulators elsewhere on the network work over adb like phones.
+
 ## 0.3.1
 
 - New option `gradle_daemon_idle_minutes` (default 180, was a fixed 30). An idle Gradle daemon now stays warm for 3 hours, so a build after a break skips the cold start and JIT warm-up, which cost 20-60 s on the N100. It only uses memory that is idle anyway; lower it if RAM gets tight.

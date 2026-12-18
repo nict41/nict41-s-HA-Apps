@@ -17,3 +17,6 @@ configuration:
   gradle_daemon_idle_minutes:
     name: Keep Gradle warm (minutes)
     description: How long an idle Gradle daemon stays running. A warm daemon skips the slow start-up and JIT warm-up of the next build; it costs only idle memory.
+  fast_screen_reads:
+    name: Fast screen reads
+    description: Read the device screen through a small helper app the add-on installs on it (com.nicholastoo.uihelper), about 0.1 s a read instead of 2 s. It holds UiAutomation while in use and exits after 2 idle minutes. Turn off to always use uiautomator dump.
