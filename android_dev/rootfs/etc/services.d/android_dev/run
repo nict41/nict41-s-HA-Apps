@@ -7,6 +7,9 @@ export GRADLE_JOB_TIMEOUT_MINUTES="$(bashio::config 'gradle_job_timeout_minutes'
 if bashio::config.has_value 'gradle_daemon_idle_minutes'; then
     export GRADLE_DAEMON_IDLE_MINUTES="$(bashio::config 'gradle_daemon_idle_minutes')"
 fi
+if bashio::config.has_value 'fast_screen_reads'; then
+    export UI_HELPER="$(bashio::config 'fast_screen_reads')"
+fi
 export ANDROID_HOME=/data/android-sdk
 export ANDROID_SDK_ROOT=/data/android-sdk
 export GRADLE_USER_HOME=/data/gradle

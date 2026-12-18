@@ -21,13 +21,14 @@ import adb
 import jobs
 import keystore
 import setup
+import uihelper
 import process
 from config import ANDROID_HOME, GRADLE, HOSTNAME, JOB_TIMEOUT, PIO_CORE, PIO_JOB_TIMEOUT, PIO_ROOTS, PROJECTS, TOKEN, TOKEN_VALID
 from paths import pio_project_path, project_file, project_path
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("android_dev")
-INSTRUCTIONS = f"""Android builds and real-phone control. No emulator: this host has no KVM.
+INSTRUCTIONS = f"""Android builds and control of phones and emulators over network adb (this host has no KVM, so emulators run elsewhere).
 Projects are in /share/android_dev/projects/<name>. If your own container mounts /share, edit them there directly.
 New project: write settings.gradle.kts and the build files, then call gradle_wrapper, then gradle_run.
 Known good: AGP 9.5.0 with its built-in Kotlin, compileSdk 36, Gradle 9.9.0, JDK 21. Use the same Gradle version in every project so builds share one warm daemon.
@@ -35,13 +36,16 @@ gradle_run only starts a job. One job runs at a time; while another is running, 
 Each job also writes /share/android_dev/jobs/<job_id>.json when it starts and ends (state, returncode, last 40 log lines): with /share mounted you can wait on that file instead.
 Phone: pair once with adb_pair (the pairing port and code), then adb_connect (a different port, which can change).
 Then install_apk, launch, logcat, screenshot, ui_dump, adb_pull, adb_push (test files from /share/android_dev/testdata), tap_text (tap by visible text: prefer it to tap), tap, swipe, input_text, key_event. adb_shell runs on the phone.
+Reading the screen: ui_dump gives a compact list (one line per element: tap point, kind, label, id, flags; ~1k tokens), usually enough without a picture. screenshot(elements=True) gives the picture and that list in one call.
+Use wait_for_text (appears, or gone=True) instead of sleeping. emulator_reset loads a network emulator's clean snapshot (~15 s; shared, so check nobody else is testing). logcat(crashes_only=True) shows just the crash buffer.
+Screen reads use a small on-device helper (com.nicholastoo.uihelper, ~0.1 s a read instead of ~2 s); it holds UiAutomation and exits after 2 idle minutes. adb_shell with am instrument/uiautomator and Gradle connected* tasks stop it first; ui_helper_stop frees it by hand.
 input_text is ASCII only, and a literal %s types a space. It types 5 letters at a time with short pauses, so the on-screen keyboard keeps up.
 Release signing: keystore_create once, then pass signing_keystore to gradle_run and read the ANDROID_SIGNING_* variables in signingConfigs. Keystores cannot be overwritten or exported.
 Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-s-HA-Apps/android_dev.
 ESP32 firmware (PlatformIO 6.2.0): pio_run(path, environment, targets) takes the project's ABSOLUTE path (it must contain platformio.ini) under an allowed root: {', '.join(str(root) for root in PIO_ROOTS)}.
 It only starts a job (shared slot and queue with Gradle): call job_wait with a large tail_lines and search the log for "error:" and "warning:", then pio_artifacts(path, environment) for firmware.bin, littlefs.bin, etc.
 Builds run with CI=1; the first build downloads ~1 GB of toolchains. No USB here: upload/monitor targets can't work, flash the .bin another way (over Wi-Fi or from a computer)."""
-server = MCPServer("android-dev", version="0.3.0", instructions=INSTRUCTIONS)
+server = MCPServer("android-dev", version="0.3.2", instructions=INSTRUCTIONS)
 
 
 def tool(description):
@@ -139,6 +143,7 @@ async def gradle_run(project: str, tasks: list[str], args: list[str] = [], signi
         env = {"ANDROID_SIGNING_STORE_FILE": str(keyfile), "ANDROID_SIGNING_STORE_PASSWORD": meta["store_password"],
                "ANDROID_SIGNING_KEY_ALIAS": meta["alias"], "ANDROID_SIGNING_KEY_PASSWORD": meta["key_password"]}
     if any("ANDROID_SIGNING" in arg for arg in args): raise ValueError("Signing environment variables cannot be set through args")
+    if any("connected" in t.lower() for t in tasks): await asyncio.to_thread(uihelper.stop_all)  # tests need UiAutomation
     return text_result(jobs.start_job(project, ["sh", "./gradlew", *tasks, *args], env, JOB_TIMEOUT))
 
 
@@ -255,9 +260,14 @@ async def force_stop(package: str, device: str | None = None) -> list:
     valid_package(package); return text_result(await asyncio.to_thread(adb.device_run, device, ["shell", "am", "force-stop", package]))
 
 
-@tool("Read bounded Android logcat output, optionally filtered to a running package process.")
-async def logcat(device: str | None = None, lines: int = 300, package: str | None = None, min_priority: str = "V") -> list:
+@tool("Read bounded Android logcat output, optionally filtered to a running package process. "
+      "crashes_only=True reads just the crash buffer (Java and native crashes, newest last; package is ignored).")
+async def logcat(device: str | None = None, lines: int = 300, package: str | None = None, min_priority: str = "V", crashes_only: bool = False) -> list:
     args = ["logcat", "-d", "-v", "threadtime"]
+    if crashes_only:
+        out = await asyncio.to_thread(adb.device_run, device, ["logcat", "-d", "-b", "crash", "-v", "threadtime"], 45, False)
+        rows = out.splitlines(); count = max(1, min(lines, 5000))
+        return text_result({"output": "\n".join(rows[-count:]) or "No crashes in the crash buffer", "truncated": len(rows) > count})
     if package:
         valid_package(package)
         pid = await asyncio.to_thread(adb.device_run, device, ["shell", "pidof", package], 15, False)
@@ -270,11 +280,17 @@ async def logcat(device: str | None = None, lines: int = 300, package: str | Non
     return text_result({"output": "\n".join(rows[-count:]), "truncated": len(rows) > count})
 
 
-@tool("Save a full-resolution phone screenshot and return a preview image resized to at most 1280 pixels.")
-async def screenshot(device: str | None = None) -> list:
-    result = await asyncio.to_thread(adb.screenshot, device)
+@tool("Save a full-resolution phone screenshot and return a preview image resized to at most max_size pixels (320..1600). "
+      "elements=True also returns the compact element list (as ui_dump), with exact tap points in device pixels.")
+async def screenshot(device: str | None = None, elements: bool = False, max_size: int = 1280) -> list:
+    if not 320 <= max_size <= 1600: raise ValueError("max_size must be 320..1600")
+    result = await asyncio.to_thread(adb.screenshot, device, max_size)
     size = f" ({result['width']}x{result['height']} device px; multiply preview coordinates by {result['scale']} for tap)" if result.get("scale") else ""
-    return [TextContent(type="text", text=f"Screenshot: {result['path']}{size}"), ImageContent(type="image", data=result["data"], mime_type="image/png")]
+    content = [TextContent(type="text", text=f"Screenshot: {result['path']}{size}"), ImageContent(type="image", data=result["data"], mime_type="image/png")]
+    if elements:
+        nodes, _fast = await asyncio.to_thread(adb.current_nodes, device, 0)
+        content.append(TextContent(type="text", text=adb.compact(nodes)))
+    return content
 
 
 @tool("Copy a file off the device into /share/android_dev/pulls and return its path. Give package to read a debuggable app's private file (a relative path is inside its data directory, e.g. files/debug.log). Up to 200 MB.")
@@ -288,8 +304,14 @@ async def adb_push(local_path: str, remote_path: str, device: str | None = None)
     return text_result(await asyncio.to_thread(adb.push, local_path, remote_path, device))
 
 
-@tool("Return bounded uiautomator XML for the phone's current screen.")
-async def ui_dump(device: str | None = None) -> list:
+@tool("List what is on the phone's screen: one line per element an agent can read or act on, "
+      "'x,y kind \"label\" #id [flags]' where x,y is the tap point in device pixels (kind: btn, edit, check, switch, scroll, text). "
+      "Layout-only nodes and system bars are left out (include_system=True keeps the bars). raw=True returns uiautomator XML instead.")
+async def ui_dump(device: str | None = None, raw: bool = False, include_system: bool = False) -> list:
+    if not raw:
+        nodes, fast = await asyncio.to_thread(adb.current_nodes, device)
+        return [TextContent(type="text", text=adb.compact(nodes, include_system))]
+    await asyncio.to_thread(uihelper.stop, device)  # uiautomator needs the UiAutomation connection the helper holds
     def capture():
         remote = f"/sdcard/android_dev_{uuid.uuid4().hex}.xml"
         try:
@@ -311,6 +333,28 @@ async def tap_text(text: str, exact: bool = False, index: int = 0, wait_seconds:
     if not 0 <= wait_seconds <= 60: raise ValueError("wait_seconds must be 0..60")
     if not 0 <= index <= 50: raise ValueError("index must be 0..50")
     return text_result(await asyncio.to_thread(adb.tap_text, device, text, exact, index, wait_seconds, long))
+
+
+@tool("Wait until an element whose text or content description matches is on screen (gone=True: until none is), "
+      "checking several times a second. Returns its tap point and how long it took, or the visible texts on timeout.")
+async def wait_for_text(text: str, gone: bool = False, exact: bool = False, timeout_seconds: int = 15, device: str | None = None) -> list:
+    if not text.strip() or len(text) > 200: raise ValueError("text must be 1..200 characters")
+    if not 1 <= timeout_seconds <= 120: raise ValueError("timeout_seconds must be 1..120")
+    return text_result(await asyncio.to_thread(adb.wait_for_text, device, text, gone, exact, timeout_seconds))
+
+
+@tool("Reset a network emulator to its saved clean snapshot (~15 s; the emulator's host must run the reset watcher, "
+      "as 192.168.8.37:5555 does). App versions and data roll back to when the snapshot was saved, so reinstall newer APKs after. "
+      "The reset is shared: check no other session is testing on the emulator first.")
+async def emulator_reset(device: str | None = None) -> list:
+    await asyncio.to_thread(uihelper.forget, device)
+    return text_result(await asyncio.to_thread(adb.emulator_reset, device))
+
+
+@tool("Stop the on-device UI helper so an instrumented test (or uiautomator) can use UiAutomation. "
+      "The next screen read starts it again.")
+async def ui_helper_stop(device: str | None = None) -> list:
+    return text_result({"stopped": await asyncio.to_thread(uihelper.stop, device)})
 
 
 @tool("Tap screen coordinates (device pixels: screenshot previews are scaled, see the scale in the screenshot result).")
@@ -338,6 +382,7 @@ async def key_event(key: str, device: str | None = None) -> list:
 @tool("Run an explicitly requested command in the phone's shell.")
 async def adb_shell(command: str, device: str | None = None, timeout_seconds: int = 30) -> list:
     if not 1 <= timeout_seconds <= 300: raise ValueError("timeout_seconds must be 1..300")
+    if "am instrument" in command or "uiautomator" in command: await asyncio.to_thread(uihelper.stop, device)
     p = await asyncio.to_thread(adb.device_subprocess, device, ["shell", command], timeout_seconds, max_bytes=12000)
     output = p.stdout.splitlines()
     return text_result({"exit_code": p.returncode, "output": "\n".join(output[-200:]), "truncated": len(output) > 200 or any("earlier output truncated" in line for line in output)})

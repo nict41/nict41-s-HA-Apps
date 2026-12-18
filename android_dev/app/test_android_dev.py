@@ -44,7 +44,7 @@ def test_http_auth_health_and_mcp_protocol(monkeypatch):
         assert called.status_code == 200
         result = called.json()["result"]
         assert not result.get("isError") and json.loads(result["content"][0]["text"])["projects"] == []
-        monkeypatch.setattr(server.adb, "screenshot", lambda device: {"path": "/x.png", "data": "aGk="})
+        monkeypatch.setattr(server.adb, "screenshot", lambda device, max_size=1280: {"path": "/x.png", "data": "aGk="})
         shot = client.post("/mcp", headers=headers, json={"jsonrpc":"2.0", "id":4, "method":"tools/call",
             "params":{"name":"screenshot", "arguments":{}}}).json()["result"]["content"]
         assert [item["type"] for item in shot] == ["text", "image"] and shot[1]["data"] == "aGk="
@@ -436,7 +436,7 @@ def test_find_nodes_matches_text_and_description():
 
 def test_tap_text_skips_disabled_and_reports_visible(monkeypatch):
     taps = []
-    monkeypatch.setattr(adb, "_dump", lambda device: DUMP)
+    monkeypatch.setattr(adb, "current_nodes", lambda device, idle_ms=300: (adb.parse_xml(DUMP), False))
     monkeypatch.setattr(adb, "device_run", lambda device, args, *a, **k: taps.append(args) or "")
     out = adb.tap_text(None, "Find journeys", wait_seconds=0)
     assert "error" in out and "Best" in out["visible"] and taps == []
@@ -461,7 +461,7 @@ def test_tap_text_prefers_an_exact_match(monkeypatch):
     dump = """<hierarchy><node text="" content-desc="Starting on not sure: change" enabled="true" bounds="[0,100][400,200]" />
 <node text="Not sure" content-desc="" enabled="true" bounds="[600,1900][900,2000]" /></hierarchy>"""
     taps = []
-    monkeypatch.setattr(adb, "_dump", lambda device: dump)
+    monkeypatch.setattr(adb, "current_nodes", lambda device, idle_ms=300: (adb.parse_xml(dump), False))
     monkeypatch.setattr(adb, "device_run", lambda device, args, *a, **k: taps.append(args) or "")
     assert adb.tap_text(None, "Not sure", wait_seconds=0)["tapped"] == "Not sure"
 
@@ -528,3 +528,99 @@ def test_gradle_properties_keeps_daemon_warm_for_the_configured_time(tmp_path, m
     jobs.gradle_properties()
     text = (tmp_path / "gradle.properties").read_text()
     assert "org.gradle.daemon.idletimeout=10800000" in text
+
+
+HELPER_TREE = {"windows": [
+    {"type": 1, "layer": 0, "pkg": "com.nicholastoo.hkgo", "nodes": [
+        {"d": 0, "b": [0, 0, 1080, 2400], "c": "FrameLayout"},
+        {"d": 1, "b": [40, 200, 1040, 320], "c": "EditText", "ed": 1, "h": "Where to?", "i": "com.nicholastoo.hkgo:id/to", "f": 1},
+        {"d": 1, "b": [40, 400, 540, 500], "c": "View", "k": 1},
+        {"d": 2, "b": [60, 420, 520, 480], "c": "TextView", "t": "Find journeys"},
+        {"d": 1, "b": [600, 400, 1040, 500], "c": "Switch", "ck": 1, "t": "Step-free"},
+        {"d": 1, "b": [900, 1100, 1000, 1200], "c": "ImageButton", "k": 1, "s": "Bigger map", "off": 1},
+        {"d": 1, "b": [0, 0, 0, 0], "c": "TextView", "t": "Zero size"},
+        {"d": 1, "b": [0, 600, 1080, 2000], "c": "RecyclerView", "sc": 1}]},
+    {"type": 3, "layer": 1, "pkg": "com.android.systemui", "nodes": [{"d": 0, "b": [0, 0, 200, 130], "t": "5:05"}]},
+    {"type": 2, "layer": 2, "pkg": "com.google.android.inputmethod.latin", "nodes": [{"d": 0, "b": [0, 1600, 1080, 2400], "t": "q"}]}]}
+
+
+def test_compact_lists_useful_elements_with_tap_points():
+    nodes = adb.flatten(HELPER_TREE)
+    assert nodes[0]["text"] == "q"  # top-most window (the keyboard) first
+    out = adb.compact(nodes)
+    lines = out.splitlines()
+    assert lines[0].startswith("app: com.nicholastoo.hkgo | keyboard shown") and "1 system-bar elements hidden" in lines[0]
+    assert '540,260 edit hint "Where to?" #to [focused]' in lines
+    assert '290,450 text "Find journeys"' in lines  # the label, not its unlabelled clickable parent
+    assert not any(line.startswith("290,450 btn") for line in lines)
+    assert '820,450 switch "Step-free" [on]' in lines and '950,1150 btn "Bigger map" [off]' in lines
+    assert any(line.startswith("540,1300 scroll") for line in lines)
+    assert "Zero size" not in out and '"q"' not in out and "5:05" not in out
+    assert "5:05" in adb.compact(nodes, include_system=True)
+
+
+def test_parse_xml_matches_helper_shape():
+    nodes = adb.parse_xml(DUMP)
+    assert [n["text"] or n["desc"] for n in nodes if n["text"] or n["desc"]] == ["4 ways to go", "Best", "Bigger map", "Find journeys"]
+    assert nodes[1]["depth"] == 1 and nodes[4]["enabled"] is False
+
+
+def test_current_nodes_falls_back_to_uiautomator(monkeypatch):
+    import uihelper
+    monkeypatch.setattr(adb, "UI_HELPER", True)
+    monkeypatch.setattr(uihelper, "nodes", lambda device, idle_ms=300: HELPER_TREE)
+    nodes, fast = adb.current_nodes(None)
+    assert fast and any(n["desc"] == "Bigger map" for n in nodes)
+    def broken(device, idle_ms=300): raise RuntimeError("no UiAutomation")
+    monkeypatch.setattr(uihelper, "nodes", broken)
+    monkeypatch.setattr(adb, "_dump", lambda device: DUMP)
+    nodes, fast = adb.current_nodes(None)
+    assert not fast and adb.match_nodes(nodes, "best")[0][0]["label"] == "Best"
+
+
+def test_wait_for_text_appears_and_goes(monkeypatch):
+    screens = iter([DUMP.replace("Best", "Loading"), DUMP])
+    monkeypatch.setattr(adb, "current_nodes", lambda device, idle_ms=300: (adb.parse_xml(next(screens)), True))
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    assert adb.wait_for_text(None, "Best")["found"] == "Best"
+    monkeypatch.setattr(adb, "current_nodes", lambda device, idle_ms=300: (adb.parse_xml(DUMP), True))
+    assert adb.wait_for_text(None, "Loading", gone=True)["gone"] == "Loading"
+    out = adb.wait_for_text(None, "Best", gone=True, timeout_seconds=0)
+    assert "still shown" in out["error"]
+
+
+def test_uihelper_source_hash_is_stable_and_build_needs_sdk(monkeypatch, tmp_path):
+    import uihelper
+    assert uihelper.source_hash() == uihelper.source_hash() and len(uihelper.source_hash()) == 12
+    monkeypatch.setattr(uihelper, "OUT", tmp_path / "out")
+    monkeypatch.setattr(uihelper, "ANDROID_HOME", tmp_path / "sdk")
+    with pytest.raises(RuntimeError, match="build-tools"):
+        uihelper.build()
+
+
+def test_emulator_reset_reconnects_until_the_host_answers(monkeypatch):
+    answers = iter(["", "error: device offline", "OK 2026-12-18T09:30:00Z"])
+    calls = []
+    monkeypatch.setattr(adb, "select", lambda device=None: "192.168.8.37:5555")
+    monkeypatch.setattr(adb, "device_run", lambda *a, **k: calls.append(a[1]) or "")
+    def run(args, *a, **k):
+        if args[0] == "connect": calls.append("connect"); return "connected"
+        return next(answers)
+    monkeypatch.setattr(adb, "run", run)
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    out = adb.emulator_reset(None)
+    assert out["result"].startswith("OK") and calls.count("connect") == 2
+    assert "touch /data/local/tmp/reset-to-clean" in calls[0][1]
+    monkeypatch.setattr(adb, "select", lambda device=None: "emulator-5554")
+    with pytest.raises(ValueError):
+        adb.emulator_reset(None)
+
+
+def test_shell_instrument_and_connected_tests_stop_the_helper(monkeypatch):
+    import uihelper
+    stopped = []
+    monkeypatch.setattr(uihelper, "stop", lambda device=None: stopped.append(device) or True)
+    monkeypatch.setattr(server.adb, "device_subprocess", lambda *a, **k: subprocess.CompletedProcess(a, 0, "ok", ""))
+    asyncio.run(server.adb_shell("am instrument -w x/y"))
+    asyncio.run(server.adb_shell("ls"))
+    assert stopped == [None]

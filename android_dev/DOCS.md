@@ -22,11 +22,21 @@ On the phone, enable Developer options and Wireless debugging. Choose **Pair dev
 
 Over Tailscale, the phone must still be on Wi-Fi, because Android only offers Wireless debugging there. Use the phone's Tailscale `100.x` address in place of the IP shown on screen, and keep the port shown.
 
-This HA host has no `/dev/kvm`, so Android emulators are not supported. Use a real phone over wireless adb.
+This HA host has no `/dev/kvm`, so it cannot run an emulator itself. An emulator on another machine works like a phone: `adb_connect` to its `host:5555`.
 
 ## Typical workflow
 
 Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrapper` once, then start a build with `gradle_run`. It returns a job id straight away, so call `job_wait` (it returns as soon as the build finishes, waiting 45 s per call by default) and then use `list_artifacts`. Each build also writes `/share/android_dev/jobs/<job_id>.json` when it starts and ends, so anything that can read `/share` can wait for that file instead. Only one job runs at a time. A job started while another is running is queued (up to 5 waiting) and starts by itself; the reply gives its `position`, and `job_wait` works the same. `job_cancel` removes a queued job. Restarting the app drops queued jobs. Install with `install_apk`, then use `launch`, `logcat`, `screenshot`, `ui_dump` and `adb_pull`. To press something, `tap_text` finds it by its text or description and waits for it; `tap` takes device pixels (the screenshot result says how much the preview is scaled). `adb_push` copies a test file from `/share/android_dev/testdata` onto the device (into `/data/local/tmp/` or `/sdcard/` only). `input_text` is ASCII only, and a literal `%s` types a space. AGP 9.5.0, compileSdk 36 and Gradle 9.9.0 are known to work on JDK 21.
+
+## Reading the screen (for agents)
+
+- `ui_dump` lists what is on screen, one line per element: `540,260 edit hint "Where to?" #to [focused]`. The numbers are the tap point in device pixels, then the kind (`btn`, `edit`, `check`, `switch`, `scroll`, `text`), the label, the resource id and flags (`off`, `on`, `selected`, `focused`). Layout-only nodes, the keyboard and system bars are left out. It is usually enough without a screenshot, at about a tenth of the tokens of the XML (`raw=True`).
+- `screenshot(elements=True)` gives the picture and the list in one call.
+- `wait_for_text("Results")` or `wait_for_text("Searching", gone=True)` replace fixed sleeps.
+- `logcat(crashes_only=True)` shows just crashes.
+- `emulator_reset` loads a network emulator's clean snapshot (~15 s). Its host must watch for `/data/local/tmp/reset-to-clean` and answer in `/data/local/tmp/reset-done` (`OK ...` or `FAILED ...`). Apps and their data go back to when the snapshot was saved, so reinstall newer APKs afterwards, and check no other session is testing on that emulator first.
+
+Reads go through a small helper app the add-on installs on the device (`com.nicholastoo.uihelper`, built from `app/uihelper` on first use). It answers in ~30 ms where `uiautomator dump` takes ~2 s. While it runs it holds the device's single UiAutomation connection, so an instrumented test or `uiautomator` started outside the add-on fails until it stops: it exits after 2 idle minutes, and `ui_helper_stop`, `adb_shell` with `am instrument`/`uiautomator` and Gradle `connected*` tasks stop it first. If it cannot start, reads fall back to `uiautomator dump`. Turn it off with the `fast_screen_reads` option.
 
 ## Faster builds
 

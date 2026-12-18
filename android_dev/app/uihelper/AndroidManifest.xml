@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android-dev UI helper: an instrumentation that serves the screen's accessibility tree on 127.0.0.1, so
+     reading the screen takes ~0.1 s instead of the ~2 s a fresh `uiautomator dump` process needs. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.nicholastoo.uihelper">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="Android-dev UI helper" android:hasCode="true" />
+    <instrumentation android:name="com.nicholastoo.uihelper.Server"
+        android:targetPackage="com.nicholastoo.uihelper" android:label="Android-dev UI helper" />
+</manifest>

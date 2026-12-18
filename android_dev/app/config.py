@@ -25,4 +25,6 @@ JOB_TIMEOUT = int(os.getenv("GRADLE_JOB_TIMEOUT_MINUTES", "60")) * 60
 # How long an idle Gradle daemon stays up: a cold one pays start-up and JIT warm-up on these slow cores.
 DAEMON_IDLE_MINUTES = int(os.getenv("GRADLE_DAEMON_IDLE_MINUTES", "180"))
 PIO_JOB_TIMEOUT = JOB_TIMEOUT
+# Fast screen reads through the on-device UI helper (uihelper.py); off = always use `uiautomator dump`.
+UI_HELPER = os.getenv("UI_HELPER", "true").lower() == "true"
 HOSTNAME = os.getenv("HOSTNAME") or socket.gethostname()
