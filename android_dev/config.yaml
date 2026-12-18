@@ -1,5 +1,5 @@
 name: "Android Dev"
-version: "0.3.0"
+version: "0.3.1"
 slug: "android_dev"
 description: "Android development tools and wireless device control for Claude Code"
 url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/android_dev"
@@ -27,9 +27,11 @@ options:
   gradle_max_heap_gb: 6
   gradle_max_workers: 3
   gradle_job_timeout_minutes: 60
+  gradle_daemon_idle_minutes: 180
 schema:
   accept_android_sdk_license: bool
   mcp_token: password
   gradle_max_heap_gb: int(2,16)
   gradle_max_workers: int(1,4)
   gradle_job_timeout_minutes: int(5,240)
+  gradle_daemon_idle_minutes: int(10,720)

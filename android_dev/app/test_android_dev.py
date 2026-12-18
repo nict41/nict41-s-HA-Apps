@@ -520,3 +520,11 @@ def test_cancelled_queued_job_never_runs_and_queue_has_a_limit(tmp_path, monkeyp
     assert not marker.exists()
     assert jobs.status(skipped["job_id"])["state"] == "cancelled"
     assert "error" in jobs.cancel(skipped["job_id"])
+
+
+def test_gradle_properties_keeps_daemon_warm_for_the_configured_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs, "GRADLE_HOME", tmp_path)
+    monkeypatch.setattr(jobs, "DAEMON_IDLE_MINUTES", 180)
+    jobs.gradle_properties()
+    text = (tmp_path / "gradle.properties").read_text()
+    assert "org.gradle.daemon.idletimeout=10800000" in text

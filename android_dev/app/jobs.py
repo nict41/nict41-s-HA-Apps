@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from config import DATA, GRADLE_HOME, HEAP_GB, JOB_STATES, JOB_TIMEOUT, WORKERS
+from config import DAEMON_IDLE_MINUTES, DATA, GRADLE_HOME, HEAP_GB, JOB_STATES, JOB_TIMEOUT, WORKERS
 from paths import project_path
 
 JOBS = DATA / "jobs"
@@ -28,7 +28,7 @@ def gradle_properties():
     (GRADLE_HOME / "gradle.properties").write_text(
         f"org.gradle.jvmargs=-Xmx{HEAP_GB}g -XX:+UseParallelGC -Dfile.encoding=UTF-8\n"
         f"org.gradle.workers.max={WORKERS}\norg.gradle.parallel=true\norg.gradle.caching=true\n"
-        "org.gradle.daemon.idletimeout=1800000\n", encoding="utf-8")
+        f"org.gradle.daemon.idletimeout={DAEMON_IDLE_MINUTES * 60_000}\n", encoding="utf-8")
 
 
 def _redact(data: bytes, env: dict) -> bytes:

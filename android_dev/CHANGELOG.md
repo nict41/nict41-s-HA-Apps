@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- New option `gradle_daemon_idle_minutes` (default 180, was a fixed 30). An idle Gradle daemon now stays warm for 3 hours, so a build after a break skips the cold start and JIT warm-up, which cost 20-60 s on the N100. It only uses memory that is idle anyway; lower it if RAM gets tight.
+
 ## 0.3.0
 
 - **Build queue.** `gradle_run` and `pio_run` no longer fail with "already running" when another job holds the slot: the new job is queued (up to 5 waiting) and starts by itself when the ones ahead finish. The reply gives its `position` and the running job; `job_wait` and the job files work the same as before, and `job_status` shows the position while it waits. `job_cancel` also removes a queued job. `status` lists `queued_jobs`. The queue is in memory, so restarting the app drops waiting jobs.
