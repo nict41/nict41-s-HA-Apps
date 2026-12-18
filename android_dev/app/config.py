@@ -22,5 +22,7 @@ LICENSE_ACCEPTED = os.getenv("ACCEPT_ANDROID_SDK_LICENSE", "false").lower() == "
 HEAP_GB = int(os.getenv("GRADLE_MAX_HEAP_GB", "6"))
 WORKERS = int(os.getenv("GRADLE_MAX_WORKERS", "3"))
 JOB_TIMEOUT = int(os.getenv("GRADLE_JOB_TIMEOUT_MINUTES", "60")) * 60
+# How long an idle Gradle daemon stays up: a cold one pays start-up and JIT warm-up on these slow cores.
+DAEMON_IDLE_MINUTES = int(os.getenv("GRADLE_DAEMON_IDLE_MINUTES", "180"))
 PIO_JOB_TIMEOUT = JOB_TIMEOUT
 HOSTNAME = os.getenv("HOSTNAME") or socket.gethostname()

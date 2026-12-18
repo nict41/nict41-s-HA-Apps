@@ -14,3 +14,6 @@ configuration:
   gradle_job_timeout_minutes:
     name: Gradle job timeout (minutes)
     description: Maximum runtime for one Gradle job.
+  gradle_daemon_idle_minutes:
+    name: Keep Gradle warm (minutes)
+    description: How long an idle Gradle daemon stays running. A warm daemon skips the slow start-up and JIT warm-up of the next build; it costs only idle memory.

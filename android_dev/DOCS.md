@@ -124,4 +124,4 @@ Keystores are included in app backups and are the only copy held by this app. Lo
 
 ## Resources
 
-The app is intended for the HAOS amd64 Intel N100 host (4 cores, 31 GB RAM). Gradle is limited by default to 6 GB and 3 workers; builds run at low CPU priority (`nice 10`), so 4 workers is safe if Home Assistant stays responsive. Tune the app options to leave resources for Home Assistant and other apps.
+The app is intended for the HAOS amd64 Intel N100 host (4 cores, 31 GB RAM). Gradle is limited by default to 6 GB and 3 workers; builds run at low CPU priority (`nice 10`), so 4 workers is safe if Home Assistant stays responsive. Tune the app options to leave resources for Home Assistant and other apps. `gradle_daemon_idle_minutes` (default 180) is how long an idle Gradle daemon stays warm; a cold daemon adds roughly 20-60 s to the next build on this CPU.
