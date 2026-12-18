@@ -37,6 +37,9 @@ class ScreensError(Exception):
 
 
 # ---------------------------------------------------------------------------
+# Built-in choices of the Screen select in Home Assistant (lower case).
+RESERVED_SELECT_NAMES = frozenset({"rotate", "clock"})
+
 # Known fields per mapping, for "did you mean" warnings on unknown keys.
 # Built from what render.py actually reads (see its draw_* / _item_* functions);
 # the editor's FIELDS / MORE / ITEM_FIELDS tables must all be covered (a test
@@ -85,16 +88,16 @@ KNOWN_FIELDS: dict[str, frozenset[str]] = {
     "custom": frozenset({"type", "items", "background"}),
     "blank": frozenset({"type"}),
     # item types (a custom widget's / canvas's items)
-    "item:text": frozenset({"type", "text", "x", "y", "size", "weight", "align", "color",
+    "item:text": frozenset({"type", "when", "text", "x", "y", "size", "weight", "align", "color",
                             "width", "height", "font"}),
-    "item:ring": frozenset({"type", "value", "max", "x", "y", "radius", "thickness", "color",
+    "item:ring": frozenset({"type", "when", "value", "max", "x", "y", "radius", "thickness", "color",
                             "track", "start", "sweep"}),
-    "item:bar": frozenset({"type", "value", "max", "x", "y", "width", "height", "direction",
+    "item:bar": frozenset({"type", "when", "value", "max", "x", "y", "width", "height", "direction",
                            "radius", "color", "track"}),
-    "item:icon": frozenset({"type", "icon", "x", "y", "size", "color"}),
-    "item:image": frozenset({"type", "source", "x", "y", "width", "height", "fit", "zoom",
+    "item:icon": frozenset({"type", "when", "icon", "x", "y", "size", "color"}),
+    "item:image": frozenset({"type", "when", "source", "x", "y", "width", "height", "fit", "zoom",
                              "offset_x", "offset_y", "rotate", "background"}),
-    "item:rect": frozenset({"type", "x", "y", "width", "height", "radius", "color"}),
+    "item:rect": frozenset({"type", "when", "x", "y", "width", "height", "radius", "color"}),
 }
 
 
@@ -501,6 +504,11 @@ def parse_screens(data: object) -> ScreensConfig:
         screen = _parse_screen(name, raw, cfg.errors, cfg.warnings)
         if screen is not None:
             cfg.screens[name] = screen
+            if name.strip().lower() in RESERVED_SELECT_NAMES:
+                cfg.warnings.append(
+                    f"screen '{name}': this name is also a built-in choice in Home Assistant's "
+                    f"Screen select, so the select can't pick this screen - give it another name "
+                    f"(for example '{name} screen')")
 
     for entry in cfg.rotation:
         if entry != CLOCK_ENTRY and entry not in cfg.screens:

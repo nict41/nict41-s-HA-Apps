@@ -30,14 +30,18 @@ class HaClient:
 
     async def _request(self, method: str, path: str, **kwargs) -> Any:
         kwargs.setdefault("timeout", aiohttp.ClientTimeout(total=30))
-        async with self._session.request(method, f"{self._base}{path}",
-                                         headers=self._headers, **kwargs) as resp:
-            if resp.status >= 400:
-                body = await resp.text()
-                raise HaError(f"HA API {method} {path} -> {resp.status}: {body[:200]}")
-            if resp.content_type == "application/json":
-                return await resp.json()
-            return await resp.read()
+        try:
+            async with self._session.request(method, f"{self._base}{path}",
+                                             headers=self._headers, **kwargs) as resp:
+                if resp.status >= 400:
+                    body = await resp.text()
+                    cls = HaUnavailable if resp.status >= 500 else HaError
+                    raise cls(f"HA API {method} {path} -> {resp.status}: {body[:200]}")
+                if resp.content_type == "application/json":
+                    return await resp.json()
+                return await resp.read()
+        except (aiohttp.ClientConnectionError, asyncio.TimeoutError) as err:
+            raise HaUnavailable(f"HA API {method} {path}: {err or type(err).__name__}") from err
 
     async def render_template(self, template: str) -> str:
         """Render one HA template. Returns the rendered string."""
@@ -135,3 +139,8 @@ class HaClient:
 
 class HaError(Exception):
     pass
+
+
+class HaUnavailable(HaError):
+    """Home Assistant can't answer right now (restarting, 5xx, connection refused or timed
+    out), as opposed to a template that is itself wrong."""

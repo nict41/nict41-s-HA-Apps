@@ -564,3 +564,17 @@ def test_gif_unknown_field_warns():
     cfg = parse_screens(_cfg(screens={"a": {"tubes": tubes}}))
     assert cfg.errors == []
     assert any("unknown field 'zoom'" in w for w in cfg.warnings)
+
+
+def test_screen_named_like_a_select_choice_warns():
+    for name in ("Clock", "rotate"):
+        cfg = parse_screens(_cfg(rotation=[name], screens={name: {"tubes": [{"type": "blank"}] * 6}}))
+        assert cfg.errors == []
+        assert any(f"screen '{name}'" in w and "built-in choice" in w for w in cfg.warnings)
+
+
+def test_item_when_is_a_known_field():
+    cfg = parse_screens(_cfg(screens={"a": {"tubes": [
+        {"type": "custom", "items": [{"type": "rect", "x": 1, "y": 2, "width": 3, "height": 4,
+                                       "when": "{{ true }}"}]}] + [{"type": "blank"}] * 5}}))
+    assert cfg.errors == [] and cfg.warnings == []

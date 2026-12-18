@@ -1062,3 +1062,35 @@ def test_photo_tubes_helper():
     ]}}})
     assert cfg.errors == []
     assert render.photo_tubes(cfg.screens["a"], cfg.screens["a"].tubes) == {0, 2, 3}
+
+
+def test_item_when_hides_items_and_keeps_box_order():
+    ctx = _ctx()
+    ctx.record_boxes = {}
+    w = {"type": "custom", "_key": "k", "items": [
+        {"type": "rect", "x": 67, "y": 20, "width": 50, "height": 10, "color": "#0000FF", "when": "false"},
+        {"type": "rect", "x": 67, "y": 60, "width": 50, "height": 10, "color": "#00FF00", "when": "True"},
+        {"type": "rect", "x": 67, "y": 100, "width": 50, "height": 10, "color": "#FF0000"},
+        {"type": "rect", "x": 67, "y": 140, "width": 50, "height": 10, "color": "#FF0000", "when": ""},
+    ]}
+    img = asyncio.run(render.draw_custom(w, ctx, (0, 0, 0)))
+    assert img.getpixel((67, 20)) == (0, 0, 0)            # when false: hidden
+    assert img.getpixel((67, 60)) == (0, 255, 0)          # when True: shown
+    assert img.getpixel((67, 100)) == (255, 0, 0)         # no when: shown
+    assert img.getpixel((67, 140)) == (0, 0, 0)           # empty when: hidden
+    boxes = ctx.record_boxes["k"]
+    assert len(boxes) == 4 and boxes[0] == (0, 0, 0, 0) and boxes[3] == (0, 0, 0, 0)
+
+
+def test_item_when_template_is_resolved():
+    async def renderer(t):
+        return {"{{ on }}": "on", "{{ off }}": "off"}[t]
+
+    tubes = [{"type": "blank"}] * 5 + [{"type": "custom", "items": [
+        {"type": "rect", "x": 67, "y": 20, "width": 50, "height": 10, "color": "#00FF00", "when": "{{ on }}"},
+        {"type": "rect", "x": 67, "y": 60, "width": 50, "height": 10, "color": "#00FF00", "when": "{{ off }}"},
+    ]}]
+    ctx = _ctx(renderer)
+    strip = asyncio.run(render.render_screen(Screen(name="t", tubes=tubes), ctx))
+    assert strip.getpixel((5 * TUBE_W + 67, 20)) == (0, 255, 0)
+    assert strip.getpixel((5 * TUBE_W + 67, 60)) == (0, 0, 0)

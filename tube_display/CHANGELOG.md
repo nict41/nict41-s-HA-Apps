@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0
+
+- **The Screen select lists every screen after a restart.** The app now sends the select's options again once the screens file is loaded, so it no longer gets stuck with only `Rotate` and `Clock`.
+- **When Home Assistant isn't answering** (a restart, for example), the clock keeps its last picture instead of showing tubes full of template errors, and catches up once Home Assistant is back.
+- **Gentler night mode:** the brightness moves in ten steps instead of a few points every couple of minutes. Each change makes the clock redraw all six tubes, so dusk and dawn now cost a handful of redraws instead of about forty.
+- **`when` on items:** any item of a custom tube or canvas can be shown only when a template is true, so alerts no longer need tricks like moving items off the tube. The editor has a `when` field for each item.
+- **Warning for a screen named `Clock` or `Rotate`:** those are built-in choices of the Screen select, so the select couldn't pick such a screen. The screens file now warns about it, and the select no longer lists the name twice.
+- **Editor:** the preview shrinks to fit, so all six tubes always show. A line under it says to click a tube to edit it (or that a strip or canvas is one design). The status reads "no unsaved changes" instead of "loaded".
+
 ## 1.5.0
 
 - **Flash a whole screen:** `tube_display.flash_message` (and `POST /api/flash`) take a `screen`, any screen from the screens file, including one that isn't in the rotation. It shows with its own per-tube layout, so nothing crosses the gaps between the tubes, and afterwards the clock goes back to exactly what it was showing, as with a message. For alerts such as an incoming call (big letters, one per tube).

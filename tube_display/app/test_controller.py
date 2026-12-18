@@ -803,7 +803,7 @@ def test_quiet_hours_end_at_07_rotation_resumes(tmp_path):
 # night: brightness only on >= 3 change, dim factor on pushed bytes
 # ======================================================================
 
-def test_brightness_published_only_on_change_of_3(tmp_path):
+def test_brightness_steps_in_tenths_of_daylight(tmp_path):
     elevations = iter([10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0, -1.0, -2.0])
 
     async def renderer(t):
@@ -819,11 +819,13 @@ def test_brightness_published_only_on_change_of_3(tmp_path):
     controller, time, pusher, mqtt = _make_controller(tmp_path, data, renderer=renderer)
     _run_loop(controller, time, 13 * 60 + 5)   # 13 ticks, one per 60 s
     values = [v for _, v in mqtt.brightness]
-    # elevation 10 -> 255; each 1-degree step is ~12.25 brightness, so every tick
-    # changes by >= 3 and publishes; a < 3 change would not
-    assert len(values) >= 10, values
+    # daylight moves 0.05 a tick over the 20-degree band; rounded to tenths it changes
+    # every other tick, so about half the ticks publish, each a real change
+    assert 5 <= len(values) <= 8, values
+    assert values[0] == 255
     for a, b in zip(values, values[1:]):
-        assert abs(a - b) >= 3
+        assert a != b
+    assert round(controller.daylight * 10) == controller.daylight * 10
 
 
 def test_night_dim_factor_darkens_pushed_bytes(tmp_path):
@@ -1954,3 +1956,47 @@ def test_status_reports_sun_and_daylight_with_night_mode(tmp_path):
 
 async def _async_value(v):
     return v
+
+
+def test_run_republishes_discovery_after_loading_screens(tmp_path):
+    # the Screen select's options come from the screens file: discovery must be sent again
+    # once run() has loaded it, or the select is left with only Rotate / Clock
+    controller, time, pusher, mqtt = _make_controller(tmp_path, _base_screens())
+    mqtt.discovery_calls = 0
+    _run_loop(controller, time, 1)
+    assert mqtt.discovery_calls >= 1
+    assert controller._mqtt_state()["screen_options"] == ["Rotate", "Clock", "a", "b"]
+
+
+def test_screen_named_clock_is_not_listed_twice(tmp_path):
+    data = _base_screens()
+    data["screens"]["Clock"] = {"tubes": [{"type": "text", "text": "C"}] * 6}
+    controller, time, pusher, mqtt = _make_controller(tmp_path, data)
+    options = controller._mqtt_state()["screen_options"]
+    assert options.count("Clock") == 1
+    assert any("screen 'Clock'" in w for w in controller._config.warnings)
+
+
+def test_home_assistant_down_keeps_the_last_picture(tmp_path):
+    from ha import HaUnavailable
+    data = {"rotation": ["a", "b"], "screens": {
+        "a": {"duration": 10, "refresh": 5, "tubes": [{"type": "text", "text": "{{ a }}"}] * 6},
+        "b": {"duration": 10, "refresh": 5, "tubes": [{"type": "text", "text": "{{ b }}"}] * 6},
+    }}
+    down = {"on": False}
+
+    async def renderer(t):
+        if down["on"] and t != "true":
+            raise HaUnavailable("502")
+        return "x"
+
+    controller, time, pusher, mqtt = _make_controller(tmp_path, data, renderer=renderer)
+    _run_loop(controller, time, 12)
+    assert pusher.sent                                   # normal pictures went out
+    sent_before = len(pusher.sent) + len(pusher.rects) + len(pusher.tubes_sent)
+    down["on"] = True
+    _run_loop(controller, time, 30)                       # refreshes and a screen change
+    assert len(pusher.sent) + len(pusher.rects) + len(pusher.tubes_sent) == sent_before
+    down["on"] = False
+    _run_loop(controller, time, 12)
+    assert len(pusher.sent) + len(pusher.rects) + len(pusher.tubes_sent) > sent_before
