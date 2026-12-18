@@ -637,3 +637,95 @@ def test_shell_instrument_and_connected_tests_stop_the_helper(monkeypatch):
     asyncio.run(server.adb_shell("am instrument -w x/y"))
     asyncio.run(server.adb_shell("ls"))
     assert stopped == [None]
+
+
+def test_ui_steps_run_in_order_and_stop_at_the_first_failure(monkeypatch):
+    calls = []
+    monkeypatch.setattr(adb, "tap_text", lambda d, text, *a: calls.append(("tap_text", text)) or ({"tapped": text} if text != "Missing" else {"error": "No enabled element"}))
+    monkeypatch.setattr(adb, "wait_for_text", lambda d, text, *a: calls.append(("wait_for", text)) or {"found": text})
+    monkeypatch.setattr(adb, "type_text", lambda d, text: calls.append(("type", text)))
+    monkeypatch.setattr(adb, "device_run", lambda d, args, *a, **k: calls.append(tuple(args)) or "")
+    monkeypatch.setattr(adb.time, "sleep", lambda s: None)
+    out = adb.run_steps(None, [{"tap_text": "To"}, {"type": "Peak"}, {"key": "enter"}, {"back": True}, {"wait_for": "The Peak"},
+                               {"tap_text": "Missing"}, {"tap_text": "Never"}])
+    assert out["failed_at"] == 6 and len(out["steps"]) == 6
+    assert ("shell", "input", "keyevent", "KEYCODE_ENTER") in calls and ("shell", "input", "keyevent", "KEYCODE_BACK") in calls
+    assert ("tap_text", "Never") not in calls
+    for bad in ([], [{"tap": [1, 2], "type": "x"}], [{"nope": 1}], [{"key": "A;rm"}], [{"tap_text": "x"}] * 31):
+        with pytest.raises(ValueError):
+            adb.run_steps(None, bad)
+
+
+RAW_RUN = """INSTRUMENTATION_STATUS: class=com.x.SmokeTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: test=opensHome
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.x.SmokeTest
+INSTRUMENTATION_STATUS: test=opensHome
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.x.SmokeTest
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: expected Results
+	at com.x.SmokeTest.search(SmokeTest.kt:42)
+	at java.lang.reflect.Method.invoke(Native Method)
+INSTRUMENTATION_STATUS: test=search
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=com.x.SmokeTest
+INSTRUMENTATION_STATUS: test=skipped
+INSTRUMENTATION_STATUS_CODE: -3
+INSTRUMENTATION_RESULT: stream=
+Time: 12.3
+INSTRUMENTATION_CODE: -1
+"""
+
+
+def test_test_run_summary_counts_and_failures():
+    import testrun
+    out = testrun.parse(RAW_RUN)
+    assert (out["passed"], out["failed"], out["ignored"]) == (1, 1, 1)
+    assert out["failures"][0]["test"] == "com.x.SmokeTest#search"
+    assert out["failures"][0]["message"] == "java.lang.AssertionError: expected Results"
+    assert out["failures"][0]["stack"][0] == "at com.x.SmokeTest.search(SmokeTest.kt:42)"
+    crashed = testrun.parse("INSTRUMENTATION_RESULT: shortMsg=Process crashed.\nINSTRUMENTATION_CODE: 0\n")
+    assert crashed["crash"] == "Process crashed."
+    assert "note" in testrun.parse("garbage")
+
+
+def test_test_runner_is_found_from_app_or_test_package(monkeypatch):
+    import testrun
+    listing = ("instrumentation:com.x.debug.test/androidx.test.runner.AndroidJUnitRunner (target=com.x.debug)\n"
+               "instrumentation:com.nicholastoo.uihelper/com.nicholastoo.uihelper.Server (target=com.nicholastoo.uihelper)\n")
+    monkeypatch.setattr(adb, "device_run", lambda *a, **k: listing)
+    assert testrun.pick(None, "com.x.debug")[0] == "com.x.debug.test"
+    assert testrun.pick(None, "com.x.debug.test")[1] == "androidx.test.runner.AndroidJUnitRunner"
+    with pytest.raises(ValueError, match="none"):
+        testrun.pick(None, "com.y")
+
+
+def test_install_skips_an_apk_the_device_already_has(monkeypatch, tmp_path):
+    import hashlib
+    apk = tmp_path / "app.apk"
+    apk.write_bytes(b"apk bytes")
+    digest = hashlib.sha256(b"apk bytes").hexdigest()
+    calls = []
+    def run(device, args, *a, **k):
+        calls.append(args)
+        if args[1:3] == ["pm", "path"]: return "package:/data/app/~~a/com.x-b/base.apk"
+        if args[1] == "sha256sum": return f"{on_device}  /data/app/~~a/com.x-b/base.apk"
+        return "Success"
+    monkeypatch.setattr(adb, "apk_package", lambda apk: "com.x")
+    monkeypatch.setattr(adb, "device_run", run)
+    on_device = digest
+    assert adb.install(None, apk).startswith("Skipped") and not any(c[0] == "install" for c in calls)
+    assert adb.install(None, apk, force=True) == "Success" and calls[-1][0] == "install"
+    on_device = "0" * 64
+    assert adb.install(None, apk, grant=True) == "Success" and calls[-1] == ["install", "-t", "-r", "-g", str(apk)]
+
+
+def test_project_file_accepts_paths_relative_to_the_projects_root(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "PROJECTS", tmp_path)
+    (tmp_path / "p" / "out").mkdir(parents=True)
+    (tmp_path / "p" / "out" / "a.apk").write_bytes(b"x")
+    assert paths.project_file("p/out/a.apk") == (tmp_path / "p" / "out" / "a.apk").resolve()
+    assert paths.project_file(str(tmp_path / "p" / "out" / "a.apk")).name == "a.apk"
+    with pytest.raises(ValueError):
+        paths.project_file("../../etc/passwd")

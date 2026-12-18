@@ -337,6 +337,78 @@ def emulator_reset(device, timeout=120):
     return {"error": f"No reset answer after {timeout} s: this emulator's host may not run the snapshot reset watcher"}
 
 
+def apk_package(apk):
+    """The package name inside an APK, read with the SDK's aapt2."""
+    from config import ANDROID_HOME
+    tools = sorted((ANDROID_HOME / "build-tools").glob("*/aapt2"))
+    if not tools: return None
+    p = subprocess.run([str(tools[-1]), "dump", "packagename", str(apk)], capture_output=True, text=True, timeout=60)
+    name = p.stdout.strip().splitlines()[-1] if p.returncode == 0 and p.stdout.strip() else ""
+    return name if PKG.fullmatch(name) else None
+
+
+def install(device, apk, replace=True, grant=False, force=False):
+    """adb install, skipped when the device already has this exact APK (same SHA-256 as its installed base.apk).
+    Over network adb a reinstall costs 10-30 s and the app's process; an unchanged APK needs neither."""
+    import hashlib
+    if not force:
+        package = apk_package(apk)
+        if package:
+            paths = [l[8:] for l in device_run(device, ["shell", "pm", "path", package], 20, False).splitlines() if l.startswith("package:")]
+            if len(paths) == 1 and re.fullmatch(r"/data/app/[A-Za-z0-9_.~=+-]+(?:/[A-Za-z0-9_.~=+-]+)*/base\.apk", paths[0]):
+                on_device = device_run(device, ["shell", "sha256sum", paths[0]], 60, False).split()
+                local = hashlib.sha256(apk.read_bytes()).hexdigest()
+                if on_device and on_device[0] == local:
+                    return f"Skipped: {package} already has this exact APK (sha256 {local[:12]}). Use force=True to reinstall."
+    args = ["install", "-t"]
+    if replace: args.append("-r")
+    if grant: args.append("-g")
+    return device_run(device, [*args, str(apk)], 180)
+
+
+STEP_KINDS = ("tap_text", "tap", "type", "key", "wait_for", "swipe", "sleep", "back")
+
+
+def run_steps(device, steps):
+    """Run UI steps in order, stopping at the first that fails. Each step is a dict with one action key:
+    tap_text (+exact, index, wait, long), tap [x, y], type "text", key "NAME", wait_for "text" (+gone, exact, timeout),
+    swipe [x1, y1, x2, y2] (+ms), sleep seconds (<= 10), back true."""
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 30: raise ValueError("steps must be a list of 1..30 steps")
+    done = []
+    for number, step in enumerate(steps, 1):
+        kinds = [k for k in STEP_KINDS if isinstance(step, dict) and k in step]
+        if len(kinds) != 1: raise ValueError(f"Step {number} needs exactly one of {', '.join(STEP_KINDS)}: {step!r}")
+        kind, value = kinds[0], step[kinds[0]]
+        started = time.time()
+        if kind == "tap_text":
+            if not isinstance(value, str) or not 0 < len(value.strip()) <= 200: raise ValueError(f"Step {number}: tap_text needs text")
+            result = tap_text(device, value, bool(step.get("exact")), int(step.get("index", 0)), min(int(step.get("wait", 10)), 60), bool(step.get("long")))
+        elif kind == "wait_for":
+            if not isinstance(value, str) or not 0 < len(value.strip()) <= 200: raise ValueError(f"Step {number}: wait_for needs text")
+            result = wait_for_text(device, value, bool(step.get("gone")), bool(step.get("exact")), min(int(step.get("timeout", 15)), 120))
+        elif kind == "tap":
+            x, y = (int(v) for v in value)
+            device_run(device, ["shell", "input", "tap", str(x), str(y)]); result = {"tapped": [x, y]}
+        elif kind == "swipe":
+            x1, y1, x2, y2 = (int(v) for v in value)
+            ms = min(max(int(step.get("ms", 300)), 1), 10000)
+            device_run(device, ["shell", "input", "swipe", *map(str, (x1, y1, x2, y2, ms))]); result = {"swiped": [x1, y1, x2, y2]}
+        elif kind == "type":
+            if not isinstance(value, str) or len(value) > 500: raise ValueError(f"Step {number}: type needs text up to 500 characters")
+            type_text(device, value); result = {"typed": value}
+        elif kind in ("key", "back"):
+            key = "BACK" if kind == "back" else str(value)
+            if not re.fullmatch(r"[A-Za-z0-9_]+", key): raise ValueError(f"Step {number}: invalid key")
+            device_run(device, ["shell", "input", "keyevent", key if key.isdigit() or key.startswith("KEYCODE_") else "KEYCODE_" + key.upper()])
+            result = {"key": key}
+        else:
+            seconds = min(max(float(value), 0), 10); time.sleep(seconds); result = {"slept": seconds}
+        entry = {"step": number, kind: value, **result, "seconds": round(time.time() - started, 1)}
+        done.append(entry)
+        if "error" in result: return {"steps": done, "failed_at": number}
+    return {"steps": done, "failed_at": None}
+
+
 PUSH_DIRS = ("/data/local/tmp/", "/sdcard/")
 
 
