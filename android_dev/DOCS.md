@@ -34,6 +34,9 @@ Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrappe
 - `screenshot(elements=True)` gives the picture and the list in one call.
 - `wait_for_text("Results")` or `wait_for_text("Searching", gone=True)` replace fixed sleeps.
 - `logcat(crashes_only=True)` shows just crashes.
+- `ui_steps` runs a whole flow in one call and returns the screen at the end, for example `[{"tap_text": "To"}, {"type": "Peak"}, {"wait_for": "The Peak"}, {"tap_text": "The Peak"}, {"tap_text": "Find journeys"}, {"wait_for": "Option 1", "timeout": 30}]`. It stops at the first step that fails and says which.
+- `run_tests(package, test_class=...)` runs instrumented tests and returns passed/failed/ignored with each failure's message and top of stack; the full output goes to `/share/android_dev/testruns/<id>.txt`. Long runs return an id for `test_result`.
+- `install_apk` skips the install when the device already has the identical APK (`force=True` to reinstall).
 - `emulator_reset` loads a network emulator's clean snapshot (~15 s). Its host must watch for `/data/local/tmp/reset-to-clean` and answer in `/data/local/tmp/reset-done` (`OK ...` or `FAILED ...`). Apps and their data go back to when the snapshot was saved, so reinstall newer APKs afterwards, and check no other session is testing on that emulator first.
 
 Reads go through a small helper app the add-on installs on the device (`com.nicholastoo.uihelper`, built from `app/uihelper` on first use). It answers in ~30 ms where `uiautomator dump` takes ~2 s. While it runs it holds the device's single UiAutomation connection, so an instrumented test or `uiautomator` started outside the add-on fails until it stops: it exits after 2 idle minutes, and `ui_helper_stop`, `adb_shell` with `am instrument`/`uiautomator` and Gradle `connected*` tasks stop it first. If it cannot start, reads fall back to `uiautomator dump`. Turn it off with the `fast_screen_reads` option.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.4
+
+Fewer calls and less output for agents.
+
+- **`ui_steps`**: a whole UI flow in one call. A list of steps (`tap_text`, `tap`, `type`, `key`, `back`, `wait_for`, `swipe`, `sleep`) runs in order, stops at the first failure and returns each step's result plus the compact screen at the end. A search that took 8-12 tool calls is now one.
+- **`run_tests` / `test_result`**: run instrumented tests (`am instrument -r`) and get a short summary: passed, failed, ignored, each failure's message and top 8 stack lines, and a crash message if the run died. The full output is saved in `/share/android_dev/testruns`. The runner is found from the app's or test APK's package; `test_class` narrows it. It stops the UI helper first.
+- **`install_apk` skips an unchanged APK**: if the device's installed copy has the same SHA-256, nothing is reinstalled (10-30 s saved over network adb, and the app keeps running). `force=True` reinstalls.
+- `install_apk` accepts a path relative to the projects root (`hk-go/app/build/outputs/apk/debug/app-debug.apk`); before, a relative path was resolved against the add-on's working directory and failed.
+
 ## 0.3.3
 
 - Compose buttons: the click and the enabled state sit on an unlabelled parent of the Text. A label now takes both from its nearest clickable parent, so `ui_dump` lists "Update" as `btn`, a disabled button's label shows `[off]`, and `tap_text` waits instead of tapping a disabled button.

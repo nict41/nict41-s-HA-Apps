@@ -10,6 +10,7 @@ GRADLE = DATA / "tools" / "gradle-9.9.0" / "bin" / "gradle"
 PIO_CORE = Path(os.getenv("PLATFORMIO_CORE_DIR", str(DATA / "platformio")))
 PIO_ROOTS = [Path(root) for root in os.getenv("PIO_PROJECT_ROOTS", "/share/android_dev/projects:/share/elekstube-repo").split(":") if root]
 SCREENSHOTS = Path(os.getenv("SCREENSHOTS_ROOT", "/share/android_dev/screenshots"))
+TEST_RUNS = Path(os.getenv("TEST_RUNS_ROOT", "/share/android_dev/testruns"))
 PULLS = Path(os.getenv("PULLS_ROOT", "/share/android_dev/pulls"))
 # One <job>.json per build, written when it starts and when it ends, so a client with /share mounted can wait
 # for the file instead of polling job_status.

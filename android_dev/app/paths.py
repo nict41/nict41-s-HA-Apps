@@ -20,7 +20,9 @@ def project_path(name: str, create=False) -> Path:
 
 def project_file(path: str) -> Path:
     root = PROJECTS.resolve()
-    resolved = Path(path).resolve(strict=True)
+    # A relative path is inside the projects root (e.g. hk-go/app/build/outputs/apk/debug/app-debug.apk).
+    try: resolved = (root / path).resolve(strict=True)
+    except (OSError, RuntimeError) as exc: raise ValueError(f"No such file: {path}") from exc
     if root not in resolved.parents:
         raise ValueError("APK path must be inside the projects root")
     return resolved

@@ -21,6 +21,7 @@ import adb
 import jobs
 import keystore
 import setup
+import testrun
 import uihelper
 import process
 from config import ANDROID_HOME, GRADLE, HOSTNAME, JOB_TIMEOUT, PIO_CORE, PIO_JOB_TIMEOUT, PIO_ROOTS, PROJECTS, TOKEN, TOKEN_VALID
@@ -37,7 +38,7 @@ Each job also writes /share/android_dev/jobs/<job_id>.json when it starts and en
 Phone: pair once with adb_pair (the pairing port and code), then adb_connect (a different port, which can change).
 Then install_apk, launch, logcat, screenshot, ui_dump, adb_pull, adb_push (test files from /share/android_dev/testdata), tap_text (tap by visible text: prefer it to tap), tap, swipe, input_text, key_event. adb_shell runs on the phone.
 Reading the screen: ui_dump gives a compact list (one line per element: tap point, kind, label, id, flags; ~1k tokens), usually enough without a picture. screenshot(elements=True) gives the picture and that list in one call.
-Use wait_for_text (appears, or gone=True) instead of sleeping. emulator_reset loads a network emulator's clean snapshot (~15 s; shared, so check nobody else is testing). logcat(crashes_only=True) shows just the crash buffer.
+Use wait_for_text (appears, or gone=True) instead of sleeping. ui_steps runs a whole sequence (tap_text, type, key, wait_for, swipe...) in ONE call and returns the screen: prefer it for multi-step flows. run_tests runs instrumented tests and returns a short pass/fail summary. install_apk skips an APK the device already has. emulator_reset loads a network emulator's clean snapshot (~15 s; shared, so check nobody else is testing). logcat(crashes_only=True) shows just the crash buffer.
 Screen reads use a small on-device helper (com.nicholastoo.uihelper, ~0.1 s a read instead of ~2 s); it holds UiAutomation and exits after 2 idle minutes. adb_shell with am instrument/uiautomator and Gradle connected* tasks stop it first; ui_helper_stop frees it by hand.
 input_text is ASCII only, and a literal %s types a space. It types 5 letters at a time with short pauses, so the on-screen keyboard keeps up.
 Release signing: keystore_create once, then pass signing_keystore to gradle_run and read the ANDROID_SIGNING_* variables in signingConfigs. Keystores cannot be overwritten or exported.
@@ -45,7 +46,7 @@ Call status first if anything looks unset. Full guide: DOCS.md in nict41/nict41-
 ESP32 firmware (PlatformIO 6.2.0): pio_run(path, environment, targets) takes the project's ABSOLUTE path (it must contain platformio.ini) under an allowed root: {', '.join(str(root) for root in PIO_ROOTS)}.
 It only starts a job (shared slot and queue with Gradle): call job_wait with a large tail_lines and search the log for "error:" and "warning:", then pio_artifacts(path, environment) for firmware.bin, littlefs.bin, etc.
 Builds run with CI=1; the first build downloads ~1 GB of toolchains. No USB here: upload/monitor targets can't work, flash the .bin another way (over Wi-Fi or from a computer)."""
-server = MCPServer("android-dev", version="0.3.3", instructions=INSTRUCTIONS)
+server = MCPServer("android-dev", version="0.3.4", instructions=INSTRUCTIONS)
 
 
 def tool(description):
@@ -227,14 +228,11 @@ async def adb_disconnect(host_port: str) -> list:
 async def adb_devices() -> list: return text_result(await asyncio.to_thread(adb.devices))
 
 
-@tool("Install an APK located inside the projects root on the selected phone.")
-async def install_apk(path: str, device: str | None = None, replace: bool = True, grant_permissions: bool = False) -> list:
+@tool("Install an APK from the projects root (absolute, or relative to it like hk-go/app/build/outputs/apk/debug/app-debug.apk). "
+      "Skipped when the device already has this exact APK; force=True reinstalls anyway.")
+async def install_apk(path: str, device: str | None = None, replace: bool = True, grant_permissions: bool = False, force: bool = False) -> list:
     apk = project_file(path)
-    args = ["install", "-t"]
-    if replace: args.append("-r")
-    if grant_permissions: args.append("-g")
-    args.append(str(apk))
-    return text_result(await asyncio.to_thread(adb.device_run, device, args, 180))
+    return text_result(await asyncio.to_thread(adb.install, device, apk, replace, grant_permissions, force))
 
 
 def valid_package(value):
@@ -349,6 +347,37 @@ async def wait_for_text(text: str, gone: bool = False, exact: bool = False, time
 async def emulator_reset(device: str | None = None) -> list:
     await asyncio.to_thread(uihelper.forget, device)
     return text_result(await asyncio.to_thread(adb.emulator_reset, device))
+
+
+@tool("Run several UI steps in one call, in order, stopping at the first that fails, then return the compact screen. "
+      "Each step is an object with ONE action: {\"tap_text\": \"Find journeys\"} (+exact, index, wait s, long), {\"tap\": [x, y]}, "
+      "{\"type\": \"text\"} (ASCII, into the focused field), {\"key\": \"ENTER\"}, {\"back\": true}, "
+      "{\"wait_for\": \"Option 1\"} (+gone, exact, timeout s), {\"swipe\": [x1, y1, x2, y2]} (+ms), {\"sleep\": 1.5} (max 10). Up to 30 steps.")
+async def ui_steps(steps: list[dict], device: str | None = None, final_screen: bool = True) -> list:
+    result = await asyncio.to_thread(adb.run_steps, device, steps)
+    content = [TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
+    if final_screen:
+        nodes, _fast = await asyncio.to_thread(adb.current_nodes, device, 300)
+        content.append(TextContent(type="text", text=adb.compact(nodes)))
+    return content
+
+
+@tool("Run instrumented tests on the device (the test APK must be installed: assembleDebugAndroidTest, then install_apk) and "
+      "return a short summary: passed, failed, ignored, and each failure's message and top of stack; the full output is saved "
+      "under /share/android_dev/testruns. package is the app's or the test APK's package. test_class narrows it "
+      "(com.x.MyTest or com.x.MyTest#method). Waits up to wait_seconds (max 50), then returns the run id if still running: "
+      "call test_result. Stops the UI helper first, since tests need UiAutomation.")
+async def run_tests(package: str, test_class: str | None = None, test_package: str | None = None, wait_seconds: int = 45,
+                    timeout_minutes: int = 30, device: str | None = None) -> list:
+    valid_package(package)
+    if not 1 <= timeout_minutes <= 120: raise ValueError("timeout_minutes must be 1..120")
+    run = await asyncio.to_thread(testrun.start, device, package, test_class, test_package, timeout_minutes * 60)
+    return text_result(await asyncio.to_thread(testrun.wait, run["id"], max(0, min(wait_seconds, 50))))
+
+
+@tool("Wait (up to wait_seconds, max 50) for a run_tests run and return its summary, or its state if still running.")
+async def test_result(run_id: str, wait_seconds: int = 45) -> list:
+    return text_result(await asyncio.to_thread(testrun.wait, run_id, max(0, min(wait_seconds, 50))))
 
 
 @tool("Stop the on-device UI helper so an instrumented test (or uiautomator) can use UiAutomation. "
