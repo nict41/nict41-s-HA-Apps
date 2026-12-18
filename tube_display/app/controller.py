@@ -51,6 +51,7 @@ _LOG = logging.getLogger(__name__)
 
 ALL_TUBES_MASK = 0b111111
 NIGHT_TICK = 60.0          # seconds between night-mode (brightness) updates
+DAYLIGHT_STEPS = 10            # daylight is rounded to tenths (see _night_tick)
 OTA_TIMEOUT = 600.0        # an OTA that never reports "done" is given up after 10 min
 PROBE_BACKOFF = (5.0, 10.0, 20.0, 40.0, 60.0)   # then 60 s forever
 SUN_ELEVATION_TEMPLATE = "{{ state_attr('sun.sun','elevation') }}"
@@ -148,7 +149,8 @@ class Controller:
         self._paused = False
         self._pause_until: float | None = None    # None = until resume()
         self._pause_shown = False                 # display=0 published for this pause yet?
-        self._flash: dict | None = None           # {"message","expiry","icon","color","prev"}
+        self._flash: dict | None = None           # {"message","expiry","icon","color","screen","prev"}
+        self._ha_down = False                     # last render found HA not answering
         self._reshow: str | None = None           # entry to re-show after a flash/OTA
         self._clock_online = True                 # last availability from the clock
         self._ota = False
@@ -726,9 +728,12 @@ class Controller:
             _LOG.debug("Night mode: sun elevation unavailable (%s) - skipping", err)
             return
         self.sun_elevation = elevation
-        self.daylight = night_mod.daylight(elevation, night.bright_above, night.dim_below)
+        # In tenths: each change of brightness or dimming makes the clock draw all six tubes
+        # again, so about 10 steps from day to night instead of one every minute
+        self.daylight = round(night_mod.daylight(elevation, night.bright_above,
+                                                 night.dim_below) * DAYLIGHT_STEPS) / DAYLIGHT_STEPS
         target = night_mod.brightness(self.daylight, night.brightness_day, night.brightness_night)
-        if self._brightness is None or abs(target - self._brightness) >= 3:
+        if self._brightness is None or target != self._brightness:
             if self._mqtt is not None:
                 await self._mqtt.publish_brightness(self.mqtt_id, target)
             self._brightness = target
@@ -774,14 +779,29 @@ class Controller:
         self._prerender = None          # used once
         return tube_bytes, strip
 
+    async def _render(self, screen: Screen) -> tuple[Image.Image, bool]:
+        """Render and dim `screen`. The bool is True when Home Assistant couldn't answer
+        (restarting): the picture then has error marks and is better not shown."""
+        strip = await render_mod.render_screen(screen, self._ctx)
+        ha_down = bool(strip.info.get("ha_unavailable"))
+        if ha_down != self._ha_down:
+            self._ha_down = ha_down
+            if ha_down:
+                _LOG.warning("Home Assistant isn't answering - keeping the clock's last picture")
+            else:
+                _LOG.info("Home Assistant is answering again")
+        return self._dim(strip), ha_down
+
     async def _prerender_screen(self, screen: Screen) -> None:
         """Render `screen` in the background and keep the result for _activate_screen
         (render + dim + strip_to_tube_bytes), keyed by name and config generation."""
         try:
-            strip = self._dim(await render_mod.render_screen(screen, self._ctx))
+            strip, ha_down = await self._render(screen)
         except Exception as err:
             _LOG.debug("Pre-render of '%s' failed: %s", screen.name, err)
             return
+        if ha_down:
+            return          # rendered again when it is shown, HA may be back by then
         self._prerender = (screen.name, self._config_generation, self._now(),
                            strip_to_tube_bytes(strip), strip)
 
@@ -807,7 +827,14 @@ class Controller:
         if pre is not None:
             tube_bytes, strip = pre
         else:
-            strip = self._dim(await render_mod.render_screen(screen, self._ctx))
+            strip, ha_down = await self._render(screen)
+            if ha_down and self.last_strip is not None:
+                # HA is restarting: leave the last picture on the clock instead of error
+                # marks. The screen counts as shown; its next refresh sends it once HA is back.
+                self.current = screen.name
+                self._screen_since = self._now()
+                self._publish_state()
+                return
             tube_bytes = strip_to_tube_bytes(strip)
         self.last_strip = strip
         self._screen_since = self._now()
@@ -1138,7 +1165,7 @@ class Controller:
         screen = (self._config.screens.get(f["screen"])
                   if f.get("screen") and self._config is not None else None)
         if screen is not None:
-            strip = self._dim(await render_mod.render_screen(screen, self._ctx))
+            strip, _ha_down = await self._render(screen)
         else:
             strip = self._dim(render_mod.render_message(f["message"], self._ctx,
                                                         icon=f.get("icon"), color=f.get("color")))
@@ -1208,7 +1235,9 @@ class Controller:
         screen = self._mirror[0] if self._mirror_active() else self._config.screens.get(self.current)
         if screen is None:
             return
-        strip = self._dim(await render_mod.render_screen(screen, self._ctx))
+        strip, ha_down = await self._render(screen)
+        if ha_down and self.last_strip is not None:
+            return          # HA is restarting: keep the last picture, try again next refresh
         self.last_strip = strip
         await self._cache_tubes(screen)      # re-resolve the widgets after every full render
         needed = self.clock_state.get("panels_needed") or 0
@@ -1236,7 +1265,8 @@ class Controller:
 
     def _mqtt_state(self) -> dict:
         cfg = self._config
-        options = ["Rotate", "Clock"] + (sorted(cfg.screens) if cfg else [])
+        options = ["Rotate", "Clock"]
+        options += [n for n in (sorted(cfg.screens) if cfg else []) if n not in options]
         if self._pin is not None:
             select_value = self._pin[0] if self._pin[0] != CLOCK_ENTRY else "Clock"
         elif not self.rotation_enabled:
@@ -1374,6 +1404,10 @@ class Controller:
 
     async def run(self) -> None:
         self.load_config(force=True)
+        if self._mqtt is not None:
+            # MQTT may have connected (and sent HA discovery) before the screens file was
+            # loaded, leaving the Screen select with only Rotate/Clock as its options
+            await self._mqtt.publish_discovery()
         while not self._stop:
             try:
                 await self._reload_if_changed()

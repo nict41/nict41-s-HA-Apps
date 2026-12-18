@@ -41,12 +41,12 @@ const MORE = {
 };
 // what a custom tube is made of (render.ITEM_TYPES) and each item's fields
 const ITEM_FIELDS = {
-  text:  ["text", "x", "y", "size", "weight", "align", "font", "color", "width", "height"],
-  ring:  ["value", "max", "x", "y", "radius", "thickness", "color", "track", "start", "sweep"],
-  bar:   ["value", "max", "x", "y", "width", "height", "direction", "color", "track"],
-  icon:  ["icon", "x", "y", "size", "color"],
-  image: ["source", "x", "y", "width", "height"],
-  rect:  ["x", "y", "width", "height", "radius", "color"],
+  text:  ["text", "x", "y", "size", "weight", "align", "font", "color", "width", "height", "when"],
+  ring:  ["value", "max", "x", "y", "radius", "thickness", "color", "track", "start", "sweep", "when"],
+  bar:   ["value", "max", "x", "y", "width", "height", "direction", "color", "track", "when"],
+  icon:  ["icon", "x", "y", "size", "color", "when"],
+  image: ["source", "x", "y", "width", "height", "when"],
+  rect:  ["x", "y", "width", "height", "radius", "color", "when"],
 };
 // new-item defaults; on a canvas (cw > TUBE_W) they are placed in strip coordinates
 function itemNew(t, cw) {
@@ -79,6 +79,7 @@ const HINTS = {
   width: "auto size: fit in", height: "auto size: fit in",
   hours: "24", points: "12 bars / 120 line", y: "120", speed: "40",
   finish: "ISO datetime, unix timestamp or HH:MM", tz: "IANA name, e.g. Europe/Berlin",
+  when: "always, or {{ template }}",
 };
 const isColorField = (f) => f === "color" || f.endsWith("_color") || f === "track";
 const hasTemplate = (v) => typeof v === "string" && (v.includes("{{") || v.includes("{%"));
@@ -206,7 +207,7 @@ function applySnapshot(json) {
   if (json === state.savedJson) {
     state.dirty = false;
     $("saveBtn").disabled = true;
-    setStatus("loaded", "");
+    setStatus("no unsaved changes", "");
   } else {
     state.dirty = true;
     $("saveBtn").disabled = false;
@@ -262,7 +263,7 @@ async function load() {
   }
   resetHistory();          // a (re)load starts a fresh undo history
   renderAll();
-  setStatus(state.errors.length ? state.errors.length + " error(s) in file" : "loaded", state.errors.length ? "error" : "");
+  setStatus(state.errors.length ? state.errors.length + " error(s) in file" : "no unsaved changes", state.errors.length ? "error" : "");
   schedulePreview(0);
   if (state.isExample) {
     let seen = null;
@@ -1524,6 +1525,11 @@ async function refreshPreview() {
   if (errs) setStatus(errs, "error");
   state.previewUrl = blob ? URL.createObjectURL(blob) : null;
   box.innerHTML = "";
+  const oneDesign = !!(s.strip || s.canvas);
+  box.classList.toggle("one-design", oneDesign);
+  $("previewHint").textContent = oneDesign
+    ? "One design across all six tubes: edit it below."
+    : state.selectedTube == null ? "Click a tube to edit it." : "Editing tube " + state.selectedTube + ". Click another tube to switch.";
   for (let i = 0; i < 6; i++) {
     // One tube = one sixth of the 810x240 strip, scaled to whatever size the CSS gives the tube
     const img = document.createElement("div");
@@ -1535,11 +1541,12 @@ async function refreshPreview() {
       img.classList.add("broken");
       img.textContent = "tap to edit";
     }
-    img.title = "tube " + i;
+    img.title = oneDesign ? "tube " + i : "tube " + i + ": click to edit";
     img.addEventListener("click", () => {
       if (curScreen().strip || curScreen().canvas) return;   // one design: nothing per tube to edit
       if (state.selectedTube !== i) state.designerSel = null;
       state.selectedTube = i; renderTubeEditor(); markSelectedTube();
+      $("previewHint").textContent = "Editing tube " + i + ". Click another tube to switch.";
     });
     box.appendChild(img);
   }
@@ -2410,6 +2417,7 @@ function customEditor(w, cw, ch) {
     overlay.querySelectorAll(".item-box").forEach((el) => el.remove());
     boxes.forEach((b, i) => {
       if (!w.items[i]) return;
+      if (b[2] - b[0] <= 0 && b[3] - b[1] <= 0) return;    // hidden by its `when` right now
       const el = document.createElement("div");
       el.className = "item-box" + (i === state.designerSel ? " selected" : "");
       el.style.left = (b[0] / cw * 100) + "%";

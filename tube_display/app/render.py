@@ -29,6 +29,7 @@ except ImportError:  # no tz database on this system: analog_clock falls back to
 import fonts
 from rgb565 import STRIP_H, STRIP_W, TUBE_H, TUBE_W
 from screens import Screen
+from ha import HaUnavailable
 
 _LOG = logging.getLogger(__name__)
 
@@ -44,6 +45,9 @@ class RenderContext:
 
     def __init__(self, renderer: TemplateRenderer, session=None, ha=None) -> None:
         self.renderer = renderer
+        # set by every resolve_templates(): True when a template failed because Home Assistant
+        # itself couldn't answer (restarting), so the controller keeps the last good picture
+        self.ha_unavailable = False
         self.session = session
         self.ha = ha
         # Folder of uploaded pictures for "file:<name>" sources (set by the controller)
@@ -248,11 +252,13 @@ def collect_templates(screen: Screen) -> list[str]:
 async def resolve_templates(screen: Screen, ctx: RenderContext) -> dict[str, str]:
     """Render every template of the screen concurrently -> template -> result."""
     templates = collect_templates(screen)
+    ctx.ha_unavailable = False
     if not templates:
         return {}
     results = await asyncio.gather(
         *(ctx.renderer(t) for t in templates), return_exceptions=True
     )
+    ctx.ha_unavailable = any(isinstance(r, HaUnavailable) for r in results)
     return {t: (r if isinstance(r, str) else f"__error__{r}") for t, r in zip(templates, results)}
 
 
@@ -810,6 +816,17 @@ _ITEM_DRAW = {"text": _item_text, "ring": _item_ring, "bar": _item_bar, "icon": 
               "rect": _item_rect}
 
 
+_SHOWN = frozenset({"true", "on", "yes", "1"})
+
+
+def item_shown(when: object) -> bool:
+    """An item's `when` (already rendered by resolve_templates): shown only when it is
+    true / on / yes / 1 (any case). Anything else, including an empty string, hides it."""
+    if isinstance(when, bool):
+        return when
+    return str(when).strip().lower() in _SHOWN
+
+
 async def draw_items(items: object, ctx: RenderContext, img: Image.Image, bg,
                      key: str, cw: int = TUBE_W, ch: int = TUBE_H) -> None:
     """Draw a list of custom items (in order, later ones on top) onto an existing
@@ -822,6 +839,9 @@ async def draw_items(items: object, ctx: RenderContext, img: Image.Image, bg,
         try:
             if not isinstance(it, dict):
                 raise ValueError("item must be a mapping")
+            if "when" in it and not item_shown(it["when"]):
+                boxes.append((0, 0, 0, 0))      # keeps box i = item i for the editor
+                continue
             kind = it.get("type")
             if kind == "image":
                 box = await _item_image(img, it, ctx, bg, cw, ch)
@@ -1388,8 +1408,17 @@ _WIDGET_DRAW_ASYNC = {
 # ---------------------------------------------------------------------------
 
 async def render_screen(screen: Screen, ctx: RenderContext) -> Image.Image:
-    """Render a screen to an 810x240 RGB strip image."""
+    """Render a screen to an 810x240 RGB strip image. `strip.info["ha_unavailable"]` is
+    True when some of its templates failed only because Home Assistant couldn't answer."""
     resolved = await resolve_templates(screen, ctx)
+    ha_down = ctx.ha_unavailable        # read now: other renders may run during the awaits below
+    strip = await _render_resolved(screen, ctx, resolved)
+    strip.info["ha_unavailable"] = ha_down
+    return strip
+
+
+async def _render_resolved(screen: Screen, ctx: RenderContext,
+                           resolved: dict[str, str]) -> Image.Image:
     bg = parse_color(_sub(screen.background, resolved), (0, 0, 0))
 
     strip = Image.new("RGB", (STRIP_W, STRIP_H), bg)

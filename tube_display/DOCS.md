@@ -193,6 +193,17 @@ It is much easier to build one in the editor's designer than by hand.
 An item that can't be drawn shows a small red `!` where it should be; the rest
 of the tube still draws.
 
+Any item (in a custom tube or a canvas) can take a `when`, to show it only
+sometimes. It is drawn only when `when` is `true`, `on`, `yes` or `1`, usually
+from a template:
+
+```yaml
+    - {type: text, x: 67, y: 30, text: "Waiting", color: "#F44336",
+       when: "{{ states('sensor.claude_sessions_waiting') | int(0) > 0 }}"}
+```
+
+An item without `when` is always drawn.
+
 ## Screen editor (ingress panel)
 
 Open **Tube Display** in the Home Assistant sidebar (turn on *Show in sidebar*
@@ -400,6 +411,9 @@ host on port 8098.
 | `GET /preview/<screen>.png` | The rendered 810x240 PNG of a screen, for checking layouts without a clock. `?scale=2` zooms (1..8). |
 | `GET /firmware/<file>` | The HA Tubes firmware file the app offers to the clocks (the clock downloads it from here). |
 
+The API has no login, so anything on your network that can reach the host's
+port can use it. The clocks only need it for firmware downloads.
+
 Every `POST` takes an optional `"clock": "<name>"`. Without it the request applies to every clock.
 
 ### Example automation: show the doorbell camera when it rings
@@ -520,8 +534,10 @@ night:
     mode: clock            # clock = the clock's own time; blank = black tubes
 ```
 
-The brightness is sent to `clock/<id>/set/brightness` about once a minute, only
-when it changes by 3 or more. A message, a pinned screen and the clock's button
+The brightness moves in ten steps between night and day, and is sent to
+`clock/<id>/set/brightness` (checked about once a minute) only when it reaches
+the next step. Each change makes the clock redraw all six tubes, so fewer,
+bigger steps keep dusk and dawn smooth. A message, a pinned screen and the clock's button
 still work during quiet hours. Use the **Brightness** card in the editor
 instead of writing this by hand: it shows a daytime and a night brightness in %,
 when to dim (around sunset and sunrise, only once it's dark, from late afternoon,
@@ -598,7 +614,9 @@ injects (no passwords in the app):
 
 - **select "Tube Display Screen"** — options: `Rotate`, `Clock`, plus every
   screen name. Selecting a screen pins it until `Rotate` is chosen again;
-  `Clock` hands the tubes to the clock's time display.
+  `Clock` hands the tubes to the clock's time display. A screen named `Clock`
+  or `Rotate` (any case) can't be chosen here, because those names are taken,
+  so the screens file warns about it: give the screen another name.
 - **switch "Tube Display Rotation"** — on/off; off pauses the rotation on the
   current screen.
 - **sensor "Tube Display Current Screen"** — what shows now: a screen name,
