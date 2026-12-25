@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3
+
+- Security: move to smp46/pingvin-share-x:v2.3.0 (was v2.1.1). It fixes a high-severity flaw that let anyone with the link to an anonymous share replace or delete its files (only possible with "allow unauthenticated shares" on, which is off by default) and an upload-overwrite flaw on S3 storage.
+- Back up before updating: 2.3.0 migrates the database at start.
+
 ## 1.1.2
 
 - Security: move to smp46/pingvin-share-x:v2.1.1 (was v2.0.0), and run `apk upgrade` at build time so OS packages pick up the security fixes Alpine has published since the base image was built.

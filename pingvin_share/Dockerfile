@@ -1,4 +1,4 @@
-FROM smp46/pingvin-share-x:v2.1.1
+FROM smp46/pingvin-share-x:v2.3.0
 
 ARG BASHIO_VERSION="0.19.0"
 
