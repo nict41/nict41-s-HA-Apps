@@ -162,7 +162,7 @@ machine you view it on needs the GPU, not the one running Home Assistant.
 The globe runs in your browser, which reports its progress to the app log. Open the app
 **Log** tab and look for `[client]` lines:
 
-```
+```text
 [client] 1.7s  phase: Initializing systems...
 [client] 14.5s console.warn: [MapStack] Esri World Imagery unavailable, falling back to OSM
 [client] 20.2s stalled: still on "Initializing systems..." after 20.2s; 13 request(s) open: GET https://tile.openstreetmap.org/...
@@ -189,7 +189,7 @@ that never clears is not explained by blocked map tiles alone.
 The log also prints a one-off reachability check at start, which tells you
 whether the app container itself can get out:
 
-```
+```text
 Reachability: Esri basemap OK (HTTP 200)
 Reachability: CelesTrak FAILED — no response within 8s
 ```

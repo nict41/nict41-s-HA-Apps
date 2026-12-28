@@ -51,21 +51,21 @@ Machine Learning setting at.
 The app's log itself is the simplest way to check - no SSH or `docker
 exec` needed. On startup it logs a line like:
 
-```
+```text
 Watching iGPU activity (/sys/class/drm/card0/gt_act_freq_mhz) - logs a line here whenever it's actually busy.
 ```
 
 Trigger an ML job (face detection or smart search) from Immich, then
 watch the log. If the iGPU is genuinely being used, you'll see lines like:
 
-```
+```text
 iGPU active: 350 MHz (OpenVINO is using the GPU)
 ```
 
 **This is the check that actually matters.** The log also shows a line
 listing the available ONNX Runtime execution providers, for example:
 
-```
+```text
 Available ORT providers: ['OpenVINOExecutionProvider', 'CPUExecutionProvider']
 ```
 

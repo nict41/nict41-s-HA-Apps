@@ -37,7 +37,7 @@ Public or unlisted playlists. The same track on two of them is downloaded once.
 `dry_run` is **true** out of the box. Start the app, watch the log, and
 check the decisions:
 
-```
+```text
 Library indexed: 2431 audio files (2431 read fresh, 0 stale entries dropped) in 48.2s.
 Playlist 'Driving': 180 available entries.
 Already in library: 'Some Band - Song Name (Official Video)' (title 100% match and duration within 2s) -> /media/nas1/Music/Some Band - Song Name.mp3
@@ -77,7 +77,7 @@ The first scan is the slow one; afterwards only changed files are re-read.
 | Option | Default | Description |
 | --- | --- | --- |
 | `duration_tolerance_seconds` | `5` | How far two durations may differ and still count as the same recording (0-120). |
-| `title_similarity` | `0.87` | Title match required before duration is even considered (0.5-1.0). `1.0` demands an exact normalized match. |
+| `title_similarity` | `0.87` | Title match required before duration is even considered (0.5-1.0). `1.0` demands an exact normalised match. |
 | `on_duplicate` | `quarantine` | What to do with a track only revealed as a duplicate *after* downloading: `quarantine` moves it to `.yt_duplicates/` inside `music_dir`, `delete` removes it, `keep` leaves it in place. |
 
 Pre-download duplicates are always skipped without downloading, whatever this
@@ -186,7 +186,7 @@ Everything skipped is logged with the file it matched against.
 **"a file of that name already exists in the library"**
 `--no-overwrites` stopped a download from clobbering an existing file of the
 same name, but the matcher hadn't called it a duplicate. Usually a genuinely
-different track that normalizes to the same filename under
+different track that normalises to the same filename under
 `output_template` - give the template more fields, e.g.
 `%(title)s [%(id)s].%(ext)s`.
 
@@ -212,7 +212,7 @@ never asked again, set `recheck_unavailable_days` to `0`.
 A download in progress logs its progress every
 `progress_interval_seconds`:
 
-```
+```text
 Downloading 7/60: Augustus Pablo - THE HEAVIEST DUBS
   Augustus Pablo - THE HEAVIEST DUBS: 42.0% of 341.90MiB at 2.11MiB/s ETA 02:15
 ```

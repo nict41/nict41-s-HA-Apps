@@ -23,27 +23,61 @@ A collection of Home Assistant apps (formerly add-ons) for self-hosting,
 
 ## Apps
 
+Jump to: [Home and media](#home-and-media) · [Sharing and publishing](#sharing-and-publishing) · [3D printing](#3d-printing) · [Desk and presence](#desk-and-presence) · [Development and AI](#development-and-ai) · [Personal and niche apps](#personal-and-niche-apps)
+
+### Home and media
+
+Dashboards, trackers and libraries for everyday use.
+
 | App | Description |
 |:-:|---|
-| <img src="android_dev/icon.png" width="56" height="56" alt=""><br>**[Android Dev](./android_dev)** | Android SDK, Gradle and PlatformIO builds plus wireless phone control, served to Claude Code and other agents over an authenticated MCP server.<br><sub>`amd64`</sub> |
-| <img src="claude_code/icon.png" width="56" height="56" alt=""><br>**[Claude Code (HA Server)](./claude_code)** | [Claude Code](https://docs.anthropic.com/en/docs/claude-code) in your sidebar, based on [sproft/hass-claude](https://github.com/sproft/hass-claude), plus a Remote Control server so you can start sessions on Home Assistant from the Claude mobile app.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="elegoo_slicer/icon.png" width="56" height="56" alt=""><br>**[ElegooSlicer](./elegoo_slicer)** | ElegooSlicer, the OrcaSlicer fork for Elegoo printers, running as a browser desktop so you can slice and send jobs from the sidebar.<br><sub>`amd64`</sub> |
 | <img src="glance/icon.png" width="56" height="56" alt=""><br>**[Glance Dashboard](./glance)** | [Glance](https://github.com/glanceapp/glance), a fast self-hosted dashboard for RSS, weather, bookmarks, calendars, stocks and more.<br><sub>`aarch64`, `amd64`, `armv7`</sub> |
-| <img src="gods_eye_view/icon.png" width="56" height="56" alt=""><br>**[God's Eye View](./gods_eye_view)** | A photorealistic 3D globe with live aircraft, ships, satellites, earthquakes, wildfires, traffic and public cameras, with optional voice control.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="immich_ml/icon.png" width="56" height="56" alt=""><br>**[Immich Machine Learning (OpenVINO)](./immich_ml)** | Immich machine-learning sidecar using Intel OpenVINO, so a separate Immich server can run face detection and smart search on an Intel iGPU.<br><sub>`amd64`</sub> |
-| <img src="kiwix/icon.png" width="56" height="56" alt=""><br>**[Kiwix](./kiwix)** | Offline Wikipedia and other ZIM archives: browse the Kiwix catalog, download archives to a NAS share and read them in the sidebar.<br><sub>`aarch64`, `amd64`</sub> |
 | <img src="pantry_tracker/icon.png" width="56" height="56" alt=""><br>**[Pantry Tracker](./pantry_tracker)** | Scan grocery barcodes to track your pantry, read use-by dates from a photo with a self-hosted vision model, and get reminders before food expires.<br><sub>`aarch64`, `amd64`</sub> |
 | <img src="parcel_tracker/icon.png" width="56" height="56" alt=""><br>**[Parcel Tracker](./parcel_tracker)** | Finds tracking numbers in your shipping emails (AliExpress, eBay, Amazon and more) and follows each delivery.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="pingvin_share/icon.png" width="56" height="56" alt=""><br>**[Pingvin Share](./pingvin_share)** | Self-hosted file sharing (a WeTransfer alternative), built on the actively maintained Pingvin Share X fork.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="print_timelapse/icon.png" width="56" height="56" alt=""><br>**[3D Print Timelapse](./print_timelapse)** | Captures a frame-by-frame timelapse of every 3D print and keeps the finished GIFs.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="ascoltino/icon.png" width="56" height="56" alt=""><br>**[Transcribe-a-bot](./ascoltino)** | Telegram bot that transcribes voice notes and shared audio files locally with Parakeet or Whisper. Based on [Ascoltino](https://github.com/soldatigabriele/ascoltino), patched to accept audio shared from other apps.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="tube_display/icon.png" width="56" height="56" alt=""><br>**[Tube Display](./tube_display)** | Turns an IPSTube-style six-screen clock running [HA Tubes](https://github.com/nict41/HA-Tubes) firmware into a Home Assistant display, with a visual screen editor in the sidebar.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="vibe_servicenow/icon.png" width="56" height="56" alt=""><br>**[Vibe for ServiceNow](./vibe_servicenow)** | [Mistral Vibe](https://github.com/mistralai/mistral-vibe) in your sidebar, wired to a ServiceNow PDI through [mcp-server-servicenow](https://github.com/jschuller/mcp-server-servicenow): reads run freely, every write asks first.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="teams_presence/icon.png" width="56" height="56" alt=""><br>**[Teams Presence](./teams_presence)** | Your Microsoft Teams status in Home Assistant, read from Teams web in a sandboxed browser. No Azure app registration, nothing on your work PC.<br><sub>`aarch64`, `amd64`</sub> |
-| <img src="wordpress/icon.png" width="56" height="56" alt=""><br>**[WordPress](./wordpress)** | Self-hosted WordPress on the official image, with a built-in MariaDB database.<br><sub>`aarch64`, `amd64`, `armhf`, `armv7`, `i386`</sub> |
+| <img src="kiwix/icon.png" width="56" height="56" alt=""><br>**[Kiwix](./kiwix)** | Offline Wikipedia and other ZIM archives: browse the Kiwix catalog, download archives to a NAS share and read them in the sidebar.<br><sub>`aarch64`, `amd64`</sub> |
 | <img src="youtube_music_sync/icon.png" width="56" height="56" alt=""><br>**[YouTube Music Sync](./youtube_music_sync)** | Mirrors the audio of public YouTube playlists into your music library, skipping tracks you already have.<br><sub>`aarch64`, `amd64`</sub> |
+| <img src="immich_ml/icon.png" width="56" height="56" alt=""><br>**[Immich Machine Learning (OpenVINO)](./immich_ml)** | Immich machine-learning sidecar using Intel OpenVINO, so a separate Immich server can run face detection and smart search on an Intel iGPU.<br><sub>`amd64`</sub> |
+| <img src="ascoltino/icon.png" width="56" height="56" alt=""><br>**[Transcribe-a-bot](./ascoltino)** | Telegram bot that transcribes voice notes and shared audio files locally with Parakeet or Whisper. Based on [Ascoltino](https://github.com/soldatigabriele/ascoltino), patched to accept audio shared from other apps.<br><sub>`aarch64`, `amd64`</sub> |
+| <img src="gods_eye_view/icon.png" width="56" height="56" alt=""><br>**[God's Eye View](./gods_eye_view)** | A photorealistic 3D globe with live aircraft, ships, satellites, earthquakes, wildfires, traffic and public cameras, with optional voice control.<br><sub>`aarch64`, `amd64`</sub> |
 
-## Personal and niche apps
+### Sharing and publishing
+
+Services that other people can visit.
+
+| App | Description |
+|:-:|---|
+| <img src="pingvin_share/icon.png" width="56" height="56" alt=""><br>**[Pingvin Share](./pingvin_share)** | Self-hosted file sharing (a WeTransfer alternative), built on the actively maintained Pingvin Share X fork.<br><sub>`aarch64`, `amd64`</sub> |
+| <img src="wordpress/icon.png" width="56" height="56" alt=""><br>**[WordPress](./wordpress)** | Self-hosted WordPress on the official image, with a built-in MariaDB database.<br><sub>`aarch64`, `amd64`, `armhf`, `armv7`, `i386`</sub> |
+
+### 3D printing
+
+Slicing and recording prints.
+
+| App | Description |
+|:-:|---|
+| <img src="elegoo_slicer/icon.png" width="56" height="56" alt=""><br>**[ElegooSlicer](./elegoo_slicer)** | ElegooSlicer, the OrcaSlicer fork for Elegoo printers, running as a browser desktop so you can slice and send jobs from the sidebar.<br><sub>`amd64`</sub> |
+| <img src="print_timelapse/icon.png" width="56" height="56" alt=""><br>**[3D Print Timelapse](./print_timelapse)** | Captures a frame-by-frame timelapse of every 3D print and keeps the finished GIFs.<br><sub>`aarch64`, `amd64`</sub> |
+
+### Desk and presence
+
+Things that sit on, or watch, your desk.
+
+| App | Description |
+|:-:|---|
+| <img src="tube_display/icon.png" width="56" height="56" alt=""><br>**[Tube Display](./tube_display)** | Turns an IPSTube-style six-screen clock running [HA Tubes](https://github.com/nict41/HA-Tubes) firmware into a Home Assistant display, with a visual screen editor in the sidebar.<br><sub>`aarch64`, `amd64`</sub> |
+| <img src="teams_presence/icon.png" width="56" height="56" alt=""><br>**[Teams Presence](./teams_presence)** | Your Microsoft Teams status in Home Assistant, read from Teams web in a sandboxed browser. No Azure app registration, nothing on your work PC.<br><sub>`aarch64`, `amd64`</sub> |
+
+### Development and AI
+
+Coding tools that run on your Home Assistant server.
+
+| App | Description |
+|:-:|---|
+| <img src="claude_code/icon.png" width="56" height="56" alt=""><br>**[Claude Code (HA Server)](./claude_code)** | [Claude Code](https://docs.anthropic.com/en/docs/claude-code) in your sidebar, based on [sproft/hass-claude](https://github.com/sproft/hass-claude), plus a Remote Control server so you can start sessions on Home Assistant from the Claude mobile app.<br><sub>`aarch64`, `amd64`</sub> |
+| <img src="android_dev/icon.png" width="56" height="56" alt=""><br>**[Android Dev](./android_dev)** | Android SDK, Gradle and PlatformIO builds plus wireless phone control, served to Claude Code and other agents over an authenticated MCP server.<br><sub>`amd64`</sub> |
+| <img src="vibe_servicenow/icon.png" width="56" height="56" alt=""><br>**[Vibe for ServiceNow](./vibe_servicenow)** | [Mistral Vibe](https://github.com/mistralai/mistral-vibe) in your sidebar, wired to a ServiceNow PDI through [mcp-server-servicenow](https://github.com/jschuller/mcp-server-servicenow): reads run freely, every write asks first.<br><sub>`aarch64`, `amd64`</sub> |
+
+### Personal and niche apps
 
 These were written for one particular setup. They work, and the
 documentation explains every assumption, but check that they fit your

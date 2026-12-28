@@ -11,7 +11,7 @@ It was written for the chamber camera on an Elegoo Centauri Carbon 2, which
 is why it is as careful as it is: that camera allows exactly **one**
 connection and its firmware crashes when something opens a second.
 
-```
+```text
 HA camera_proxy_stream  (one subscription from this app, only while >= 1 viewer)
    |
    +-> this app's fan-out (latest frame in memory)
@@ -83,7 +83,7 @@ before, say — keeps the port mapping it already had, which is usually
 So: open **Network**, read the host port, use that. The app also logs it at
 startup:
 
-```
+```text
 Point the Cloudflare tunnel at http://<Home Assistant LAN IP>:8099
 ```
 
@@ -146,7 +146,7 @@ hostname: the tunnel never sees Home Assistant itself.
 
 ### 6. Share the link
 
-```
+```text
 https://printer.yourdomain.com/?key=<your access key>
 ```
 

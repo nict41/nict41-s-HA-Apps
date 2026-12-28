@@ -12,7 +12,7 @@ more widget types.
 ## Configuration
 
 On first start the app creates a default `glance.yml` configuration file.
-You can edit this file to customize your dashboard.
+You can edit this file to customise your dashboard.
 
 ### Finding the configuration file
 

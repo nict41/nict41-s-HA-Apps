@@ -89,7 +89,7 @@ Real numbers back means the Home Assistant connection is working. If it talks ab
 
 Claude shows you the change and then asks permission. That prompt is another arrow-key menu, roughly:
 
-```
+```text
 Do you want to make this edit to automations.yaml?
 ❯ 1. Yes
   2. Yes, and don't ask again this session

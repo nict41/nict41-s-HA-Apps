@@ -33,7 +33,7 @@ Assistant only accepts it in YAML.
 Your automations reach the app by its hostname, which is shown on its **Info** tab. If
 you installed it from this repository, it is always:
 
-```
+```text
 beb500c8-print-timelapse
 ```
 
@@ -51,7 +51,7 @@ Assistant's `www` folder (`/config/www/`), which HA serves unauthenticated
 at `/local/`. For example, saving a snapshot to
 `/config/www/print_progress.jpg` makes it available at:
 
-```
+```text
 http://homeassistant:8123/local/print_progress.jpg
 ```
 

@@ -91,7 +91,7 @@ behind. It replaces any existing container named `cpu-governor-performance`.
 
 Watch the app's log on start. It normally shows the fallback:
 
-```
+```text
 Requested CPU scaling governor: performance
 Direct write to scaling_governor unavailable (read-only /sys, as expected on this install) - using a privileged Docker sidecar instead.
 Launching privileged sidecar 'cpu-governor-performance' to set governor=performance...

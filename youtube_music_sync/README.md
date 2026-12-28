@@ -40,7 +40,7 @@ cheap mistake is skipping something and fetching it by hand. The matcher is
 tuned accordingly - it needs **both** a title match and a duration match before
 it calls something a duplicate.
 
-**Titles** are normalized first. `Some Band - Song Name (Official Music Video)
+**Titles** are normalised first. `Some Band - Song Name (Official Music Video)
 [HD]`, `01 - Some Band - Song Name.mp3`, and a file tagged
 `artist=Some Band, title=Song Name` all collapse onto the same key. Packaging
 noise (`Official Video`, `Lyrics`, `[4K]`, `| Audio`, leading track numbers,
@@ -50,7 +50,7 @@ that's what makes it work on a library where some files are named
 `Artist - Title` and others are just `Title` with the artist only in the tags.
 
 **Version markers are deliberately kept.** `(Live)`, `(Remix)`, `(Acoustic)`,
-`(Extended Mix)` and friends survive normalization, and any asymmetry in them
+`(Extended Mix)` and friends survive normalisation, and any asymmetry in them
 vetoes a duplicate verdict outright. Silently treating a remix as a duplicate
 of the studio cut is the one failure mode that loses music without telling
 anyone.

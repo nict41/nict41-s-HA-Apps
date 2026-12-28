@@ -123,7 +123,7 @@ removes it from the queue. Restarting the app drops queued jobs.
 
 ### The `ui_dump` format
 
-```
+```text
 540,260 edit hint "Where to?" #to [focused]
 ```
 
