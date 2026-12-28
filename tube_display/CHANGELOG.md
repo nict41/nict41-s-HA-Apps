@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- **`clock_host` and `clock_mqtt_id` now start empty** instead of holding an example clock's details, so a new install no longer tries to reach a clock that isn't there. Set both on the **Configuration** tab. If you never saved that tab, check it after updating: values that were only defaults are now blank.
+
 ## 1.6.0
 
 - **The Screen select lists every screen after a restart.** The app now sends the select's options again once the screens file is loaded, so it no longer gets stuck with only `Rotate` and `Clock`.

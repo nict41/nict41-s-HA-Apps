@@ -10,8 +10,8 @@ not accept panels.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `clock_host` | (example IP) | Your clock's host name or IP address (no `http://` prefix). |
-| `clock_mqtt_id` | (example id) | The `<id>` in the clock's MQTT topics (`clock/<id>/...`), shown as **MQTT ID** on the clock's Info page. |
+| `clock_host` | empty | Your clock's host name or IP address (no `http://` prefix). |
+| `clock_mqtt_id` | empty | The `<id>` in the clock's MQTT topics (`clock/<id>/...`), shown as **MQTT ID** on the clock's Info page. |
 | `clock_user` / `clock_password` | empty | Optional HTTP digest auth credentials if the clock has a web login. |
 | `default_duration` | `15` | Seconds a screen stays in the rotation when it doesn't set its own `duration`. |
 | `default_refresh` | `30` | Seconds between re-renders of the shown screen when it doesn't set its own `refresh`. |
@@ -20,7 +20,7 @@ not accept panels.
 | `clocks` | empty | More clocks, each `{name, host, mqtt_id, user, password}`. The clock in `clock_host` is called `main`. See [Several clocks](#several-clocks). |
 | `firmware_updates` | `true` | Offer new HA Tubes releases to the clocks, so Home Assistant shows a firmware update for each clock. See [Clock firmware updates](#clock-firmware-updates). |
 | `firmware_variant` | `ipstube_ha` | Which HA Tubes build the clocks run: the part after `firmware-` in the release file names. `ipstube_ha` is the recommended IPSTube build, the one the web installer chooses; `ipstube` is the standard build with the clock's own weather. |
-| `app_url` | empty | How a clock reaches this app's HTTP API, e.g. `http://192.168.8.25:8098`. Empty: the Home Assistant host's address and the host port the app's port 8098 is published on (Network settings). |
+| `app_url` | empty | How a clock reaches this app's HTTP API, e.g. `http://192.168.1.20:8098`. Empty: the Home Assistant host's address and the host port the app's port 8098 is published on (Network settings). |
 
 The screens file lives in your Home Assistant config folder at
 `tube_display/screens.yaml` (File editor, Samba or VS Code), set by the
