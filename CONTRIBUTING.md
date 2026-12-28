@@ -44,6 +44,15 @@ The [test workflow](.github/workflows/test.yml) lists them.
 
 Every pull request builds the images and runs the tests of the apps it touches.
 
+The documentation is checked as well: links, images, headings, code examples,
+and that every option is described. To run that check yourself, from the
+repository's root:
+
+```sh
+pip install pyyaml
+python3 .github/scripts/check_docs.py
+```
+
 ## Licence
 
 By contributing you agree that your work is released under the repository's
