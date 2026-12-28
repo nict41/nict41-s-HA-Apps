@@ -132,7 +132,8 @@ back to the Admin UI.
 Everything lives under this app's own persistent `/data`: the SQLite
 database, uploaded files (unless S3 storage is configured instead) and
 custom branding images uploaded through the Admin UI. All of it is
-included in Home Assistant's normal app backups/snapshots.
+included in the app's backups, so large shares make large backups.
+Uninstalling the app deletes it.
 
 ## Updating the bundled Pingvin Share X version
 

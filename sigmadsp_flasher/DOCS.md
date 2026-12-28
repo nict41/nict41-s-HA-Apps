@@ -165,6 +165,9 @@ was the right file (see the caveat above) before trying again.
 
 Both survive app updates.
 
+These are in Home Assistant's `share` folder, so they are not in the app's own
+backups, and they stay when you uninstall the app.
+
 ## Installation
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this

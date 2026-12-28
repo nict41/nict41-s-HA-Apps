@@ -207,6 +207,8 @@ Everything persistent lives in the app's own `/data`:
 | `/data/cache` | CelesTrak, FIRMS, TomTom and terrain response caches |
 | `/data/logs` | voice and realtime debug logs |
 
+All of it, keys included, is in the app's backups. Uninstalling the app deletes it.
+
 ## Troubleshooting
 
 **The sidebar panel is blank or stuck on "Initializing systems…"**

@@ -201,6 +201,9 @@ without a restart.
   `/data/settings.json` — which archives are served, the download list and
   your in-app settings (a few kilobytes, on Home Assistant's own disk).
 
+The app's backups hold only the `/data` files, not the archives. Uninstalling the
+app deletes `/data` and leaves the archives on your share.
+
 ## Troubleshooting
 
 **"Storage unavailable — the network share looks like it isn't mounted."**

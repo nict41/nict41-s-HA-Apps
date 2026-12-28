@@ -714,6 +714,13 @@ same field twice in one screen. The message names the line; fix it in the File e
 **A change to the screens file has no effect.** Check for a warning about an unknown field
 under `config_warnings` in `GET /api/status`. It is often a typing mistake.
 
+## Backups and removal
+
+Your screens, their history, pictures and fonts are in the `tube_display` folder of
+your Home Assistant configuration. That makes them part of Home Assistant's own
+backups, not the app's, and they stay there when you uninstall the app. The app's own
+backups hold its options, including the clock's login.
+
 ## Installation
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this

@@ -262,6 +262,15 @@ nothing else — no Home Assistant branding, no entity names, no other
 entities, no API. Still, give it an access key and a title that doesn't say
 where you live.
 
+## Backups and removal
+
+The app stores nothing except its options, which include the Home Assistant token
+and the access key. They are in the app's backups, so keep those private.
+
+When you uninstall the app, also delete its token in your Home Assistant profile,
+under **Security > Long-lived access tokens**, and remove the public hostname from
+your Cloudflare tunnel.
+
 ## Installation
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps)

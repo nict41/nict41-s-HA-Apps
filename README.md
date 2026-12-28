@@ -10,6 +10,10 @@ A collection of Home Assistant apps (formerly add-ons) for self-hosting,
 
 ## Installation
 
+You need Home Assistant OS or a Supervised install, because Home Assistant Container
+has no app store. The label under each app's description shows the processors it
+supports: `amd64` for most PCs, `aarch64` for a Raspberry Pi 4 or 5.
+
 1. Click the **Add repository** button above, or in Home Assistant go to
    **Settings → Apps → App store**, open the **⋮** menu, choose
    **Repositories** and add:
@@ -89,6 +93,18 @@ hardware before installing.
 | <img src="cpu_governor/icon.png" width="56" height="56" alt=""><br>**[CPU Performance Governor](./cpu_governor)** | Sets the host CPU's scaling governor (`performance` by default) and re-applies it on every boot. Written for an Intel N100 host.<br><sub>`aarch64`, `amd64`</sub> |
 | <img src="nas1_usb_watcher/icon.png" width="56" height="56" alt=""><br>**[NAS1 USB Link Watcher](./nas1_usb_watcher)** | Raises an MQTT problem sensor when a USB drive's data link drops. Written for one specific flaky drive enclosure.<br><sub>`aarch64`, `amd64`</sub> |
 | <img src="sigmadsp_flasher/icon.png" width="56" height="56" alt=""><br>**[SigmaDSP Flasher](./sigmadsp_flasher)** | Flashes a self-boot firmware image to an ADAU145x SigmaDSP boot EEPROM, with backup, read-back verification and rollback. Needs an FT232H or similar USB-I²C dongle.<br><sub>`aarch64`, `amd64`</sub> |
+
+## Updating, backing up and removing
+
+- **Updates** appear in **Settings** when an app's version changes. The app's
+  **Changelog** says what is new.
+- **Backups** of an app hold its options and its private data. Files an app keeps in
+  your `share`, `media` or Home Assistant configuration folders are backed up with
+  those folders instead.
+- **Uninstalling** permanently deletes an app's private data, such as its database
+  and logins. Make a backup first if you might want it again.
+
+Each app's documentation says where it keeps its files.
 
 ## Support
 

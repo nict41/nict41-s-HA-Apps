@@ -186,6 +186,9 @@ Your data stays in the app's own storage and is included in its backups:
 - `/data/product_photos/` and `/data/product_images/`: product pictures. These are kept
   after an item is deleted, for the next time you scan it.
 
+Uninstalling the app deletes all of it, so make a backup first if you want to keep
+your list.
+
 ## Troubleshooting
 
 **The live camera doesn't open.** Open Home Assistant over `https://`. If you already
