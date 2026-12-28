@@ -11,27 +11,21 @@ host boot** (`boot: auto`, `startup: system`).
 
 ## Why
 
-This repo's Home Assistant host is an **Intel N100** mini PC (4 physical
-cores, no hyperthreading, 3.4 GHz boost). It ships with the `cpufreq`
-governor set to `powersave`, which was holding cores around **2.5 GHz**
-under sustained load instead of letting them reach the **3.4 GHz** ceiling.
-The workloads that suffer most are CPU-bound backlog jobs - most notably
-this repo's [`immich_ml`](../immich_ml) sidecar and the Immich server it
-serves, which peg the CPU while working through a face-detection / smart
--search backlog. Switching to the `performance` governor gets that clock
-headroom back, and finishes those jobs measurably faster.
+Home Assistant OS can leave the CPU on the `powersave` governor. On the Intel
+N100 mini PC this app was written for, that held the cores at about 2.5 GHz
+under sustained load, instead of the 3.4 GHz they can reach. Long CPU-bound
+jobs suffer most, such as the [`immich_ml`](../immich_ml) app working through a
+backlog of photos.
 
-## The privilege caveat (read this before "improving" the design)
+## Why it needs a privileged container
 
-The obvious design - a normal app that just writes
-`/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor` itself - **does not
-work on this HA install**, and it's worth writing down why so it doesn't get
-rediscovered the hard way:
+An app that simply writes
+`/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor` does not work on Home
+Assistant OS:
 
 - A regular Supervisor app, **even with `full_access: true` and
-  `privileged: [SYS_ADMIN, SYS_RAWIO, SYS_RESOURCE, SYS_MODULE]` declared**
-  (this repo's Samba NAS app's actual config), still gets
-  `/sys/devices/system/cpu/...` mounted **read-only**. Writing
+  `privileged: [SYS_ADMIN, SYS_RAWIO, SYS_RESOURCE, SYS_MODULE]` declared**,
+  still gets `/sys/devices/system/cpu/...` mounted **read-only**. Writing
   `scaling_governor` from inside it fails with `Read-only file system`.
 - Supervisor's app privilege model is **not** a 1:1 mapping to Docker's
   real `--privileged` flag. Real `--privileged` also remounts `/sys`
@@ -39,8 +33,8 @@ rediscovered the hard way:
   `privileged:` capabilities and `full_access: true` in `config.yaml` is
   **not** sufficient to get that.
 
-The hand-proven fix that *does* work is a container run with Docker's real
-flags directly on the host's Docker socket:
+What does work is a container started with Docker's own flags on the host's
+Docker socket:
 
 ```sh
 docker run -d \
@@ -67,9 +61,9 @@ and reports which path it took in its log:
    `privileged: [SYS_ADMIN, SYS_RAWIO, SYS_RESOURCE, SYS_MODULE]`, then
    tries to write `scaling_governor` for every core and read it back. If a
    (future) Supervisor ever grants a writable `/sys`, this succeeds and
-   **no sidecar is used** - the app just sets the value and idles. On
-   this install it fails (read-only `/sys`, as above) and it moves on.
-2. **Strategy B - privileged sidecar (the path that actually runs here).**
+   **no sidecar is used** - the app just sets the value and idles. At
+   present it fails (read-only `/sys`, as above) and the app moves on.
+2. **Strategy B - privileged sidecar (what normally runs).**
    With `docker_api: true` for host Docker API access, the app becomes
    the versioned, documented **owner** of exactly the sidecar container
    shown above. On every start it force-removes any existing
@@ -85,10 +79,7 @@ and it survives reboots.
 
 The sidecar is always `docker rm -f`'d and recreated on start, so
 restarting or reinstalling the app never leaves duplicate containers
-behind. The sidecar reuses the name `cpu-governor-performance`, so
-installing this app **cleanly adopts/replaces** any hand-created
-container of that name - there's never a moment with two of them fighting
-over the governor.
+behind. It replaces any existing container named `cpu-governor-performance`.
 
 ## Configuration
 
@@ -98,7 +89,7 @@ over the governor.
 
 ## Verifying it worked
 
-Watch the app's log on start. On this host you'll see the fallback path:
+Watch the app's log on start. It normally shows the fallback:
 
 ```
 Requested CPU scaling governor: performance
@@ -130,17 +121,6 @@ host (**Settings → System → Hardware → power menu → Reboot Host**, or
 action - restored by this app's `boot: auto` (and, as a backup, the
 sidecar's own `--restart unless-stopped`).
 
-## Retiring the original hand-created container
-
-If you previously created the `cpu-governor-performance` container by hand
-(outside Supervisor), you don't need to remove it manually first - this
-app force-removes and recreates a container of that same name on its
-first start, so it takes ownership automatically. Once you've confirmed the
-governor is still `performance` **after a full host reboot** with only this
-app managing it, there's nothing left to clean up. (If you'd made a
-*differently* named hand-run container, remove that one once you're
-satisfied, to avoid two things doing the same job.)
-
 ## Installation
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to
@@ -152,8 +132,7 @@ every host boot.
 
 - **This app is intentionally highly privileged** (`full_access`,
   `docker_api`). That's inherent to changing a host-level kernel setting
-  from within a container; it's why it lives in a personal repo and not a
-  public one.
+  from within a container. Install it only if you are comfortable with that.
 - **Do not add `host_pid: true` to this app.** It seems like it should
   help the direct-write path, but it doesn't (a writable `/sys` needs real
   `--privileged`, which remounts `/sys` read-write - sharing the host PID
