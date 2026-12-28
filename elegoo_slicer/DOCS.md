@@ -181,7 +181,7 @@ Printers, presets and dialog shortcuts are kept in the app's config folder,
 **The 3D view is slow.** Look for this line in the log. If it says software rendering
 instead, the app couldn't find a graphics chip.
 
-```
+```text
 [elegoo] GPU node /dev/dri/renderD128 present — using hardware rendering
 ```
 

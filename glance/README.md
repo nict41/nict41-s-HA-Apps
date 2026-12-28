@@ -8,6 +8,8 @@
 
 [Glance](https://github.com/glanceapp/glance), a fast, lightweight self-hosted dashboard that puts all your feeds in one place, in the Home Assistant sidebar.
 
+![A Glance dashboard with a clock, calendar, weather and news feeds](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/glance/docs/dashboard.webp)
+
 ## Features
 
 - RSS, weather, bookmarks, calendars, Hacker News, stocks, Twitch, YouTube, Reddit and more

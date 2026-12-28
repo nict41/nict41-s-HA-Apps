@@ -681,7 +681,7 @@ subscribes to `clock/<id>/volatile/state` (for `display`, `panel_tubes`,
 Tests (no network, no real clock; Pillow-dependent tests skip automatically
 when Pillow isn't importable, icon tests skip when the MDI font is absent):
 
-```
+```bash
 cd tube_display/app
 pip install --break-system-packages -r requirements-dev.txt   # if needed
 python3 -m pytest -q

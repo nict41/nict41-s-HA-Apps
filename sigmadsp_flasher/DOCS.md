@@ -158,7 +158,7 @@ was the right file (see the caveat above) before trying again.
 
 ## Files
 
-```
+```text
 /share/sigmadsp/images/    image library (drop files here directly if you like)
 /share/sigmadsp/backups/   EEPROM backups, newest first in the UI
 ```

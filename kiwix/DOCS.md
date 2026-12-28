@@ -55,13 +55,13 @@ directly while they are served.
 Set the **ZIM storage path** option to the folder you want archives kept in,
 either relative to `/media`:
 
-```
+```text
 NAS1/Kiwix
 ```
 
 or as a full path:
 
-```
+```text
 /media/NAS1/Kiwix
 ```
 

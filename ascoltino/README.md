@@ -10,7 +10,7 @@ machine**. Forward it a voice note - from a Telegram chat, from another
 messaging network through Beeper, from a recorder app - and it replies with
 the transcript a few seconds later. No audio goes to a cloud speech service.
 
-```
+```text
 You --forward voice note--> Telegram --> this app (long-polls the Bot API)
                                             |  downloads the audio
                                             |  transcribes locally (Parakeet / Whisper)

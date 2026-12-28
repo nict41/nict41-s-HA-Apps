@@ -33,7 +33,7 @@ replacing.
 2. Start the app and open its **Log** tab. You should see it watching the port,
    publishing its MQTT discovery message, and reporting the link as connected:
 
-   ```
+   ```text
    Watching NAS1 USB port 2-1 (/sys/bus/usb/devices/2-1) every 5s.
    Published MQTT discovery config to homeassistant/binary_sensor/nas1_usb_link/config.
    NAS1 USB 2-1 is connected (as of ...).
