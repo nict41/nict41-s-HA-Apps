@@ -1,5 +1,10 @@
 # SigmaDSP Flasher
 
+![SigmaDSP Flasher logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/sigmadsp_flasher/logo.png)
+
+![Supports aarch64 Architecture][aarch64-shield]
+![Supports amd64 Architecture][amd64-shield]
+
 Writes a self-boot firmware image to the boot EEPROM of an ADAU145x SigmaDSP
 (ADAU1450/1451/1452), so the board loads it at power-up and then runs
 standalone on its own pots and switches.
@@ -21,7 +26,7 @@ in the signal path, and nothing to keep running once the board has booted.
 
 ## Safety
 
-Writing is **disabled by default**. The add-on can probe, dump and back up
+Writing is **disabled by default**. The app can probe, dump and back up
 with `allow_write` off; it cannot write until you turn it on.
 
 The API also requires `confirm: true` on every write, refuses an image larger
@@ -49,3 +54,6 @@ bus as well and must not be written to by mistake.
 
 See [DOCS.md](DOCS.md) for setup, the API, and how to get an image out of
 SigmaStudio.
+
+[aarch64-shield]: https://img.shields.io/badge/aarch64-yes-green.svg
+[amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
