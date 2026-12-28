@@ -74,7 +74,7 @@ xtensa toolchain itself, such as the Alpine-based Claude Code app.
 tools. The path must contain `platformio.ini` and be inside an allowed root:
 
 - `/share/android_dev/projects` (any project under it)
-- `/share/elekstube-repo` (the IPSTube clock firmware, fork `nict41/EleksTubeIPS`)
+- `/share/elekstube-repo` (an extra default, for [HA Tubes](https://github.com/nict41/HA-Tubes))
 
 Symlinks and `..` are resolved first, so they can't reach anywhere else. To allow more roots, set the
 colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
@@ -82,7 +82,7 @@ colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
 ### Workflow
 
 1. Edit the source directly under `/share/...` from your own container.
-2. `pio_run(path="/share/elekstube-repo", environment="ipstube")` starts the build and returns a
+2. `pio_run(path="/share/android_dev/projects/my-device", environment="esp32dev")` starts the build and returns a
    `job_id` straight away. Leave out `environment` to build every environment in `platformio.ini`,
    which is much slower. Pass PlatformIO targets with `targets`, for example `["buildfs"]` for the
    filesystem image or a project's own custom targets such as `["release"]`.
@@ -95,15 +95,14 @@ colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
 
 ### What the build environment does
 
-- `CI=1` is set. Projects can behave differently under it: the EleksTube firmware then builds its web
-  pages with `npm ci --ignore-scripts` and fails the build if that fails, instead of falling back to
-  old pages.
+- `CI=1` is set. Some projects behave differently under it, for example by failing
+  the build when their web pages can't be built.
 - Node.js and npm are installed for projects that build web assets.
 - `PLATFORMIO_CORE_DIR=/data/platformio` holds the platforms, toolchains and libraries. The first build
   of a platform downloads about 1 GB there; later builds reuse it. It's excluded from backups.
 - Telemetry is off.
-- Builds run as root inside this app, so `.pio/` (and `web/node_modules/` for EleksTube) in the project
-  are created by root. Both are in the projects' `.gitignore`.
+- Builds run as root inside this app, so `.pio/` and any `node_modules/` in the project are
+  created by root. Keep both in the project's `.gitignore`.
 - Gradle and PlatformIO share **one job slot and its queue**: a `pio_run` or `gradle_run` started while
   a job is running waits in the queue and starts by itself. The timeout is the `gradle_job_timeout_minutes` option.
 
