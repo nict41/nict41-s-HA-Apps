@@ -1,0 +1,50 @@
+name: Docs
+
+# Checks links, images, headings and code examples in the documentation, and
+# that every app option is documented. The other nict41 repositories call this
+# workflow too, so they all follow the same rules.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Another repository borrows the script from here.
+      - name: Get the checker
+        if: github.repository != 'nict41/nict41-s-HA-Apps'
+        uses: actions/checkout@v7
+        with:
+          repository: nict41/nict41-s-HA-Apps
+          sparse-checkout: .github/scripts
+          path: .docs-check
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - run: pip install pyyaml
+
+      - name: Test the checker
+        if: github.repository == 'nict41/nict41-s-HA-Apps'
+        run: python3 .github/scripts/test_check_docs.py
+
+      - name: Check the documentation
+        run: |
+          script=.github/scripts/check_docs.py
+          [ -f "$script" ] || script=.docs-check/.github/scripts/check_docs.py
+          python3 "$script"
