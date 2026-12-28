@@ -52,9 +52,9 @@ tab). The port is not published, so nothing on your LAN can reach it.
 ```json
 {
   "model": "/share/prints/part.stl",
-  "machine": "Elegoo CC2 0.4 noz - Nic",
+  "machine": "My CC2 0.4 nozzle",
   "process": "0.20mm Strength @Elegoo CC2 0.4 nozzle",
-  "filaments": ["Esun Baisc PLA"],
+  "filaments": ["My PLA"],
   "output": "/share/prints/part.gcode",
   "bed_type": "Textured PEI Plate",
   "colours": ["#000000"],
