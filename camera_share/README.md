@@ -7,6 +7,8 @@
 
 Shares **one** Home Assistant camera as a read-only web page, so you can publish it to friends (for example through a Cloudflare tunnel) without giving anyone a Home Assistant login.
 
+![The page a viewer sees: the live camera picture with a viewer count](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/camera_share/docs/viewer.webp)
+
 ## Features
 
 - One connection to Home Assistant however many people are watching: frames are fanned out from memory

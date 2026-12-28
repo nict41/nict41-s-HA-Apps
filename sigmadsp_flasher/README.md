@@ -12,6 +12,8 @@ standalone on its own pots and switches.
 It does one job. There is no runtime control of the DSP, no microcontroller
 in the signal path, and nothing to keep running once the board has booted.
 
+![The flasher page, showing the EEPROM details and the image to flash, here with the mock adapter](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/sigmadsp_flasher/docs/flasher.webp)
+
 ## What it does
 
 - Probes the EEPROM and hex-dumps it, so you can tell whether you are talking
