@@ -147,7 +147,7 @@ reversible.
 
 - **Share links point at `localhost:3000`**: set **App URL** under
   **Admin → Settings → General** in the app to your real public address -
-  see [Networking](#networking-cloudflare-tunnel-cloudflared) above.
+  see [Networking](#networking-cloudflare-tunnel--cloudflared) above.
 - **Large uploads fail or stall**: this app always uses the image's
   built-in Caddy proxy (not Home Assistant Ingress), which handles large
   file uploads properly - unlike the standalone (non-Docker) upstream
