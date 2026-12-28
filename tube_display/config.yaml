@@ -1,5 +1,5 @@
 name: "Tube Display"
-version: "1.6.0"
+version: "1.6.1"
 slug: "tube_display"
 description: "Renders Home Assistant information into pictures and pushes them to an IPSTube clock's six panel displays"
 url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/tube_display"
@@ -27,8 +27,8 @@ map:
 services:
   - mqtt:need
 options:
-  clock_host: "192.168.8.211"
-  clock_mqtt_id: "209374ipstube"
+  clock_host: ""
+  clock_mqtt_id: ""
   clock_user: ""
   clock_password: ""
   default_duration: 15
