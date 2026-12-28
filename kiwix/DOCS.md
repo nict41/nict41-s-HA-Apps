@@ -11,7 +11,7 @@ archive from the Kiwix catalog, watch it download onto your NAS, choose which
 archives are served, and read them — without leaving Home Assistant, and
 without a single Docker or CLI command.
 
-## ⚠️ ZIM files are enormous
+## Before you start: ZIM files are large
 
 A ZIM archive is an entire wiki in one file. Check the size before you press
 **Download** — these are the current English Wikipedia editions:
@@ -102,9 +102,11 @@ progress, transfer rate and estimated time on the **Library** tab.
 Finished downloads are added to what kiwix-serve serves (unless you turn
 **Serve newly downloaded archives** off), and the **Read** button in the
 header opens the reader in the same panel, under a bar with a **Library**
-button that brings you back however deep into an archive you have clicked. Use **Serve** / **Stop serving**
-on the Library tab to control which archives are searchable and readable;
-changes take effect immediately, without restarting anything.
+button that brings you back however deep into an archive you have clicked.
+
+Use **Serve** / **Stop serving** on the Library tab to control which archives are
+searchable and readable. Changes take effect immediately, without restarting
+anything.
 
 ### 6. Optional: read from other devices on your network
 
@@ -140,13 +142,20 @@ Things to know:
 | `library_source` | `https://library.kiwix.org` | Base URL of the catalog to browse. Point it at your own mirror if you run one. |
 | `catalog_language` | `eng` | ISO 639-3 language the catalog is filtered by when the browser opens. |
 | `auto_serve_new` | `true` | Serve each archive automatically once it finishes downloading. |
-| `max_concurrent_downloads` | `1` | How many downloads may run at once. |
+| `max_concurrent_downloads` | `1` | How many archives may download at once (1-6). |
+| `download_threads` | `4` | Connections used for each archive (1-8). |
+| `download_window_enabled` | `false` | Only download during the off-peak window below. |
+| `download_window_start` | `23:00` | When the window opens, as `HH:MM`. |
+| `download_window_end` | `07:00` | When the window closes. It may be earlier than the start, to cross midnight. |
+
+The download options are starting values. Once you change one in the panel's
+**Settings** (below), the panel's value is used instead.
 
 ## Download speed and scheduling
 
 The gear icon in the header opens **Settings**. Everything there applies
-immediately, including to transfers already running - unlike the app
-options below it, saving which restarts the app and interrupts them.
+immediately, including to transfers already running. Changing the app options
+above restarts the app instead, which interrupts them.
 
 | Setting | What it does |
 |---|---|
@@ -167,18 +176,19 @@ falls back to a single connection.
 ## How it works
 
 `kiwix-serve` runs inside the app on loopback only and is never exposed as a
-port (the optional LAN reader in step 6 is a separate kiwix-serve). The manager reverse-proxies it under the panel's own `/kiwix` path, so
-reading an article goes through Home Assistant's authentication exactly like
-the rest of the panel.
+port. (The optional LAN reader in step 6 is a separate kiwix-serve.) The manager
+reverse-proxies it under the panel's own `/kiwix` path, so reading an article
+goes through Home Assistant's authentication exactly like the rest of the panel.
 
 Because kiwix-serve writes absolute links into the pages it serves, it is
 started with Home Assistant's ingress path as its URL root
 (`--urlRootLocation`), which is also why the reader only works from the
 sidebar and not over the app's optional direct port. The LAN reader is
-started at the plain URL root instead, so its links work on its own port. Which archives are
-served is materialised as a kiwix library XML file that kiwix-serve watches
-(`--monitorLibrary`), so serving and un-serving take effect without a
-restart.
+started at the plain URL root instead, so its links work on its own port.
+
+The list of served archives is written to a kiwix library XML file that
+kiwix-serve watches (`--monitorLibrary`), so serving and un-serving take effect
+without a restart.
 
 ## Storage
 

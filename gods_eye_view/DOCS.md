@@ -29,7 +29,7 @@ your provider quota with it.
 ## Exposing it beyond your LAN
 
 The sidebar is authenticated by Home Assistant. The published port is not, so
-0.2.0 adds a login for it — set `auth_username` and `auth_password` and port
+the app can put a login on it: set `auth_username` and `auth_password` and port
 8037 serves a login screen to anyone without a session.
 
 The two are separate nginx listeners, not one listener with a check. Ingress

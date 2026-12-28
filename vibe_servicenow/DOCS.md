@@ -1,52 +1,111 @@
 # Vibe for ServiceNow
 
-## How it works
+![Vibe for ServiceNow logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/vibe_servicenow/logo.png)
 
-1. The sidebar panel opens a web terminal running **Mistral Vibe**, which talks to Mistral's models with your Mistral API key.
-2. When you ask about the PDI, Vibe starts the local bridge **mcp-server-servicenow** over stdio.
-3. The bridge turns each tool call into a ServiceNow REST request (Table API and friends) signed in with your PDI account.
-4. The PDI answers with JSON, which goes back to Vibe.
+A terminal in the Home Assistant sidebar running
+[Mistral Vibe](https://github.com/mistralai/mistral-vibe), connected to your own
+ServiceNow Personal Developer Instance (PDI). Ask it about records, tables and
+scripts in plain language. It asks before it changes anything.
 
-The app has no access to Home Assistant itself: no HA API, and only its own config folder is mounted.
+## Requirements
+
+- A ServiceNow PDI, free from <https://developer.servicenow.com>, and an account
+  on it. This is usually `admin`.
+- A Mistral API key: either a Le Chat Pro key from
+  <https://chat.mistral.ai/code/extensions> or a console key.
 
 ## Setup
 
-1. In **Configuration**, set:
-   - **Mistral API key**: a Le Chat Pro key from <https://chat.mistral.ai/code/extensions> or a console key.
-   - **PDI URL**: e.g. `https://dev12345.service-now.com`.
-   - **ServiceNow username / password**: the PDI account (basic auth), usually `admin`.
-2. Start the app and check the **Log** tab: a read-only connection check runs at every start.
-   PDIs go to sleep when unused. If the check fails, wake the instance at <https://developer.servicenow.com> and run `sn-check` in the terminal.
+1. Open the app's **Configuration** tab and fill in the Mistral API key, the PDI
+   URL (for example `https://dev12345.service-now.com`) and the ServiceNow
+   username and password.
+2. Start the app and open the **Log** tab. A read-only connection check runs at
+   every start, and its lines begin with `[sn-check]`.
 3. Open **Vibe ServiceNow** in the sidebar.
 
-## Tools and approvals
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `mistral_api_key` | _(blank)_ | Key for Mistral's models. |
+| `servicenow_instance_url` | _(blank)_ | Address of your PDI. |
+| `servicenow_username` | `admin` | Account used for every ServiceNow request, with basic authentication. |
+| `servicenow_password` | _(blank)_ | Password for that account. |
+| `read_only` | `false` | Hide every write tool, and refuse anything but reads. |
+| `allow_delete` | `true` | When on, each delete asks first. When off, deletes are blocked. |
+| `enable_local_tools` | `false` | Let Vibe run shell commands and edit files in the app. Read [Shell and file tools](#shell-and-file-tools) first. |
+| `model` | _(blank)_ | Mistral model to use. Blank means Vibe's default. |
+| `terminal_font_size` | `14` | Font size of the terminal (10-24). |
+
+## What Vibe can do
 
 | Kind | Tools | Approval |
 |---|---|---|
-| Read | `list_records`, `get_record`, `aggregate_records`, `list_ci`, `get_ci`, `get_ci_relationships`, `get_system_properties`, `get_current_user`, `get_table_schema`, `find_references`, `list_update_sets`, `get_update_set`, `list_update_set_changes` | runs without asking |
-| Write | `create_record`, `update_record`, `create_ci`, `update_ci`, `create_update_set`, `set_current_update_set` | asks every time |
-| Delete | `delete_record` | asks every time, or blocked when **Allow deletes** is off |
+| Read | `list_records`, `get_record`, `aggregate_records`, `list_ci`, `get_ci`, `get_ci_relationships`, `get_system_properties`, `get_current_user`, `get_table_schema`, `find_references`, `list_update_sets`, `get_update_set`, `list_update_set_changes` | Runs without asking |
+| Write | `create_record`, `update_record`, `create_ci`, `update_ci`, `create_update_set`, `set_current_update_set` | Asks every time |
+| Delete | `delete_record` | Asks every time, or blocked when `allow_delete` is off |
 
-Vibe's auto-approve and smart-approve modes are switched off, so no mode can skip those prompts.
-**Read-only** hides every write tool and makes the bridge refuse anything but reads.
+Vibe's auto-approve and smart-approve modes are switched off, so no mode can skip
+those prompts.
 
-Scripts (business rules, script includes, client scripts) are records, so Vibe edits them with `create_record` / `update_record`. The bridge cannot run background scripts or call Scripted REST endpoints.
+Business rules, script includes and client scripts are records, so Vibe edits
+them with `create_record` and `update_record`. It cannot run background scripts
+or call Scripted REST endpoints.
 
-## Vibe's shell and file tools
+### Shell and file tools
 
-Off by default. With them on, Vibe could read the bridge's credentials from the app options and call the PDI directly with `curl`, skipping the approvals above. Turn **Vibe shell and file tools** on only if you accept that.
+These are off by default. With them on, Vibe could read the ServiceNow
+credentials from the app options and call the PDI directly, skipping the
+approvals above. Turn on `enable_local_tools` only if you accept that.
+
+## How it works
+
+1. The sidebar panel opens a web terminal running Vibe, which talks to Mistral's
+   models with your API key.
+2. When you ask about the PDI, Vibe starts a local bridge,
+   **mcp-server-servicenow**.
+3. The bridge turns each tool call into a ServiceNow REST request, signed in with
+   your PDI account.
+4. The PDI's answer goes back to Vibe, and from there to Mistral's models.
+
+## Privacy and security
+
+- **What leaves your network:** your questions, and the records Vibe reads to
+  answer them, are sent to Mistral. Don't point the app at an instance holding
+  data you can't share with them.
+- **Home Assistant:** the app has no access to the Home Assistant API, and only
+  its own config folder is mounted.
+- **Mistral key:** passed to Vibe as an environment variable. The bridge does not
+  inherit it.
+- **ServiceNow credentials:** read from the app options by the bridge as it
+  starts. They are not in Vibe's configuration or environment.
 
 ## Files
 
-In the app's config folder (`/addon_configs/<id>_vibe_servicenow/`, reachable from the File editor or Samba):
+These are in the app's config folder, `/addon_configs/<id>_vibe_servicenow/`,
+which you can reach with the File editor or Samba:
 
-- `AGENTS.md`: your instructions for Vibe (created with sensible defaults on first start; your edits are kept).
-- `audit.jsonl`: one JSON line per tool call (tool and field names, not values).
+- `AGENTS.md` holds your instructions for Vibe. It is created on first start, and
+  your edits are kept.
+- `audit.jsonl` has one line for each tool call, with tool and field names but not
+  values.
 
-Vibe's own state (history, sessions) is in the app's private `/data` and is included in backups.
-Vibe's `config.toml` is generated at every start from the options, so edits to it are lost.
+Vibe's history and sessions are in the app's private `/data` folder and are
+included in backups. Its `config.toml` is generated from the options at every
+start, so edits to it are lost.
 
-## Secrets
+## Troubleshooting
 
-- The Mistral key is passed to Vibe as an environment variable. MCP servers started by Vibe do not inherit it.
-- The ServiceNow credentials are read from the app options by the bridge's launcher at the moment it starts; they are not in Vibe's config or environment.
+**The log says the PDI check failed.** PDIs go to sleep when unused. Wake yours at
+<https://developer.servicenow.com>, then run `sn-check` in the terminal. If it is
+awake, check the URL, username and password.
+
+**The terminal says Vibe exited.** Type `vibe` to start it again.
+
+**Vibe says it can't write or delete.** Check `read_only` and `allow_delete`.
+
+## Installation
+
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add
+this repository to Home Assistant, then install **Vibe for ServiceNow** from the
+app store.

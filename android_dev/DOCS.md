@@ -1,49 +1,183 @@
 # Android Dev
 
-Android Dev runs the Android SDK, Java and Gradle in a Debian-based Home Assistant app and exposes build and phone automation tools through MCP. Claude Code can edit source directly under `/share/android_dev/projects/<name>` because that directory is shared with the separate development app.
+![Android Dev logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/android_dev/logo.png)
+
+Android Dev runs the Android SDK, Java and Gradle as a Home Assistant app, and
+offers build and phone control tools to AI coding agents such as Claude Code
+through an MCP server. It also builds ESP32 firmware with PlatformIO.
+
+Source code lives in `/share/android_dev/projects/<name>`, so any other app that can
+reach `/share` can edit it directly.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [Connecting a phone](#connecting-a-phone)
+- [Building and installing an app](#building-and-installing-an-app)
+- [Reading and controlling the screen](#reading-and-controlling-the-screen)
+- [Faster builds](#faster-builds)
+- [ESP32 builds (PlatformIO)](#esp32-builds-platformio)
+- [Release signing](#release-signing)
+- [Where files are kept](#where-files-are-kept)
+- [Troubleshooting](#troubleshooting)
+
+## Requirements
+
+- An `amd64` Home Assistant host. The default options allow a
+  build 6 GB of heap and three workers; lower them on a smaller machine.
+- An MCP client that can send an `Authorization` header, such as Claude Code.
+- For phone control: a phone with Wireless debugging, or an emulator running on
+  another computer.
 
 ## Setup
 
-Set `mcp_token` to a random secret of at least 32 characters. Requests to `/mcp` require `Authorization: Bearer <token>`. A missing or short token leaves the app running but disables MCP with HTTP 503. `/health` is unauthenticated for Supervisor watchdog checks.
+1. In **Configuration**, set `mcp_token` to a random secret of at least 32
+   characters.
+2. Turn on `accept_android_sdk_license` if you accept Google's Android SDK licence.
+   Nothing is downloaded from the SDK until you do.
+3. Start the app.
+4. Register the server with your MCP client. For Claude Code running in another
+   Home Assistant app:
 
-`accept_android_sdk_license` defaults to false. Android SDK downloads do not start while it is false. Enabling it is your decision to accept Google's Android SDK licence. SDK archives and the Gradle distribution are verified before installation.
+   ```sh
+   claude mcp add --transport http android-dev http://beb500c8-android-dev:8200/mcp --header "Authorization: Bearer YOUR_LONG_TOKEN"
+   ```
 
-Register the server with Claude Code using its HTTP MCP transport and bearer header, for example:
+> [!WARNING]
+> Anyone with the token can run code in this app, because Gradle builds run project
+> code, and can run commands on paired phones. Port 8200 is only reachable by other
+> apps by default. Do not publish it.
 
-```sh
-claude mcp add --transport http android-dev http://beb500c8-android-dev:8200/mcp --header "Authorization: Bearer YOUR_LONG_TOKEN"
+SDK archives and the Gradle distribution are verified before they are installed.
+
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `accept_android_sdk_license` | `false` | Accept Google's Android SDK licence and allow SDK downloads. |
+| `mcp_token` | _(blank)_ | Secret required by every MCP request, at least 32 characters. |
+| `gradle_max_heap_gb` | `6` | Largest Java heap for a Gradle build, in GB (2-16). |
+| `gradle_max_workers` | `3` | Gradle workers that may run in parallel (1-4). |
+| `gradle_job_timeout_minutes` | `60` | Longest time one job may run, including PlatformIO jobs (5-240). |
+| `gradle_daemon_idle_minutes` | `180` | How long an idle Gradle daemon stays running (10-720). A warm daemon saves roughly 20-60 s on the next build, and costs only memory. |
+| `fast_screen_reads` | `true` | Read the device's screen through a small helper app. See [How screen reads work](#how-screen-reads-work). |
+
+Builds run at low CPU priority, so Home Assistant should stay responsive. If it
+doesn't, lower the heap and worker options.
+
+## Connecting a phone
+
+1. On the phone, turn on Developer options and **Wireless debugging**.
+2. Choose **Pair device with pairing code**, and pass the address, port and code it
+   shows to `adb_pair`. You only do this once.
+3. Go back to the main Wireless debugging screen, and pass the address and port
+   shown there to `adb_connect`. This is a different port from the pairing one.
+
+Android can change these ports, so check the phone each time. If several devices are
+connected, give the device ID to the tools that act on one.
+
+**Over Tailscale:** use the phone's `100.x` address with the port shown on the
+phone. The phone must still be on Wi-Fi, because Android only offers Wireless
+debugging there.
+
+**Emulators:** the app doesn't run one itself. An emulator on another computer works
+like a phone: call `adb_connect` with its `host:5555`.
+
+## Building and installing an app
+
+1. Write the project under `/share/android_dev/projects/<name>`.
+2. Run `gradle_wrapper` once.
+3. Start a build with `gradle_run`. It returns a job ID straight away.
+4. Call `job_wait` with that ID. It returns as soon as the build finishes, or after
+   45 seconds by default, so call it again if the build is still running.
+5. Find the APK with `list_artifacts`, and install it with `install_apk`.
+6. Open it with `launch`, and check it with `logcat` or `screenshot`.
+
+AGP 9.5.0, compileSdk 36 and Gradle 9.9.0 are known to work on JDK 21.
+
+**Queueing.** One job runs at a time. Up to five more wait in a queue and start by
+themselves; the reply gives each one's `position`. `job_cancel` stops a job or
+removes it from the queue. Restarting the app drops queued jobs.
+
+**Waiting without MCP.** Each job also writes
+`/share/android_dev/jobs/<job_id>.json` when it starts and ends.
+
+## Reading and controlling the screen
+
+| Tool | What it does |
+|---|---|
+| `ui_dump` | Lists what is on screen, one line per element. Usually enough without a screenshot. |
+| `screenshot` | Takes a picture. With `elements=True` it returns the list as well. |
+| `tap_text` | Waits for an element with this text or description, then taps it. |
+| `tap`, `swipe` | Act on device pixels. The screenshot result says how far its preview is scaled. |
+| `input_text`, `key_event` | Type and press keys. Text is ASCII only, and a literal `%s` types a space. |
+| `wait_for_text` | Waits for text to appear, or to go with `gone=True`. Use it instead of fixed sleeps. |
+| `ui_steps` | Runs a whole sequence in one call and returns the final screen. |
+| `run_tests`, `test_result` | Run instrumented tests and return a short pass or fail summary. |
+| `logcat` | Reads the log. `crashes_only=True` shows only crashes. |
+| `adb_push` | Copies a test file from `/share/android_dev/testdata` to `/data/local/tmp/` or `/sdcard/` on the device. |
+| `adb_pull` | Copies a file from the device. |
+| `emulator_reset` | Returns a network emulator to its clean snapshot. |
+
+### The `ui_dump` format
+
+```
+540,260 edit hint "Where to?" #to [focused]
 ```
 
-The app exposes port 8200 to the internal app network; it is not published to the host by default. Do not publish that port. The token allows code execution in this app because Gradle builds run project code, and shell commands on paired phones.
+Each line gives the tap point in device pixels, the kind (`btn`, `edit`, `check`,
+`switch`, `scroll` or `text`), the label, the resource ID and any flags (`off`, `on`,
+`selected`, `focused`). Layout-only elements, the keyboard and system bars are left
+out. `raw=True` returns the full XML, which is about ten times longer.
 
-## Wireless phone connection
+### Running several steps
 
-On the phone, enable Developer options and Wireless debugging. Choose **Pair device with pairing code** and pass the displayed pairing IP and port to `adb_pair` along with its code. Pairing and connect use different ports. Then use the main Wireless debugging screen's IP address and port with `adb_connect`. Android may change these ports, so check the phone each time. If several phones are connected, supply the device id to device-specific tools.
+`ui_steps` stops at the first step that fails and says which one it was:
 
-Over Tailscale, the phone must still be on Wi-Fi, because Android only offers Wireless debugging there. Use the phone's Tailscale `100.x` address in place of the IP shown on screen, and keep the port shown.
+```json
+[
+  {"tap_text": "To"},
+  {"type": "Peak"},
+  {"wait_for": "The Peak"},
+  {"tap_text": "The Peak"},
+  {"tap_text": "Find journeys"},
+  {"wait_for": "Option 1", "timeout": 30}
+]
+```
 
-This HA host has no `/dev/kvm`, so it cannot run an emulator itself. An emulator on another machine works like a phone: `adb_connect` to its `host:5555`.
+### Tests and installs
 
-## Typical workflow
+- `run_tests(package, test_class=...)` returns each failure's message and the top of
+  its stack. The full output goes to `/share/android_dev/testruns/<id>.txt`. Long
+  runs return an ID for `test_result`.
+- `install_apk` skips the install if the device already has the identical APK. Use
+  `force=True` to reinstall it.
 
-Write the project under `/share/android_dev/projects/<name>`, run `gradle_wrapper` once, then start a build with `gradle_run`. It returns a job id straight away, so call `job_wait` (it returns as soon as the build finishes, waiting 45 s per call by default) and then use `list_artifacts`. Each build also writes `/share/android_dev/jobs/<job_id>.json` when it starts and ends, so anything that can read `/share` can wait for that file instead. Only one job runs at a time. A job started while another is running is queued (up to 5 waiting) and starts by itself; the reply gives its `position`, and `job_wait` works the same. `job_cancel` removes a queued job. Restarting the app drops queued jobs. Install with `install_apk`, then use `launch`, `logcat`, `screenshot`, `ui_dump` and `adb_pull`. To press something, `tap_text` finds it by its text or description and waits for it; `tap` takes device pixels (the screenshot result says how much the preview is scaled). `adb_push` copies a test file from `/share/android_dev/testdata` onto the device (into `/data/local/tmp/` or `/sdcard/` only). `input_text` is ASCII only, and a literal `%s` types a space. AGP 9.5.0, compileSdk 36 and Gradle 9.9.0 are known to work on JDK 21.
+### Resetting an emulator
 
-## Reading the screen (for agents)
+`emulator_reset` takes about 15 seconds. The computer running the emulator must watch
+for `/data/local/tmp/reset-to-clean`, and answer in `/data/local/tmp/reset-done` with
+`OK ...` or `FAILED ...`. Apps and their data go back to when the snapshot was saved,
+so reinstall newer APKs afterwards. Check that nobody else is using the emulator
+first.
 
-- `ui_dump` lists what is on screen, one line per element: `540,260 edit hint "Where to?" #to [focused]`. The numbers are the tap point in device pixels, then the kind (`btn`, `edit`, `check`, `switch`, `scroll`, `text`), the label, the resource id and flags (`off`, `on`, `selected`, `focused`). Layout-only nodes, the keyboard and system bars are left out. It is usually enough without a screenshot, at about a tenth of the tokens of the XML (`raw=True`).
-- `screenshot(elements=True)` gives the picture and the list in one call.
-- `wait_for_text("Results")` or `wait_for_text("Searching", gone=True)` replace fixed sleeps.
-- `logcat(crashes_only=True)` shows just crashes.
-- `ui_steps` runs a whole flow in one call and returns the screen at the end, for example `[{"tap_text": "To"}, {"type": "Peak"}, {"wait_for": "The Peak"}, {"tap_text": "The Peak"}, {"tap_text": "Find journeys"}, {"wait_for": "Option 1", "timeout": 30}]`. It stops at the first step that fails and says which.
-- `run_tests(package, test_class=...)` runs instrumented tests and returns passed/failed/ignored with each failure's message and top of stack; the full output goes to `/share/android_dev/testruns/<id>.txt`. Long runs return an id for `test_result`.
-- `install_apk` skips the install when the device already has the identical APK (`force=True` to reinstall).
-- `emulator_reset` loads a network emulator's clean snapshot (~15 s). Its host must watch for `/data/local/tmp/reset-to-clean` and answer in `/data/local/tmp/reset-done` (`OK ...` or `FAILED ...`). Apps and their data go back to when the snapshot was saved, so reinstall newer APKs afterwards, and check no other session is testing on that emulator first.
+### How screen reads work
 
-Reads go through a small helper app the add-on installs on the device (`com.nicholastoo.uihelper`, built from `app/uihelper` on first use). It answers in ~30 ms where `uiautomator dump` takes ~2 s. While it runs it holds the device's single UiAutomation connection, so an instrumented test or `uiautomator` started outside the add-on fails until it stops: it exits after 2 idle minutes, and `ui_helper_stop`, `adb_shell` with `am instrument`/`uiautomator` and Gradle `connected*` tasks stop it first. If it cannot start, reads fall back to `uiautomator dump`. Turn it off with the `fast_screen_reads` option.
+Reads go through a small helper app, `com.nicholastoo.uihelper`, which is built on
+first use and installed on the device. It answers in about 30 ms, where Android's
+own `uiautomator dump` takes about 2 seconds.
+
+The helper holds the device's only UiAutomation connection, so an instrumented test
+started outside this app fails while it runs. It exits after two idle minutes, and
+`ui_helper_stop` stops it at once. `adb_shell` with `am instrument` or `uiautomator`,
+and Gradle's `connected*` tasks, stop it first. If it can't start, reads fall back to
+`uiautomator dump`. Turn it off with `fast_screen_reads`.
 
 ## Faster builds
 
-The host has 4 slow cores, so what a build runs matters more than any setting:
+What a build runs matters more than any setting, especially on a small home server:
 
 - Build `assembleDebug` while iterating. Release builds add R8 and lint, which are often half the time; keep them for publishing.
 - Run tests in their own job when you need them, not bundled into every build.
@@ -86,9 +220,9 @@ colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
    `job_id` straight away. Leave out `environment` to build every environment in `platformio.ini`,
    which is much slower. Pass PlatformIO targets with `targets`, for example `["buildfs"]` for the
    filesystem image or a project's own custom targets such as `["release"]`.
-3. Poll `job_status(job_id, tail_lines=...)` until `state` leaves `running`. The log tail is where
-   compiler errors and warnings appear; ask for more lines (for example 400) and search for
-   `error:` and `warning:`. `job_cancel` stops a build.
+3. Call `job_wait(job_id, tail_lines=400)`, again if the build is still running. The log tail is where
+   compiler errors and warnings appear, so search it for `error:` and `warning:`. `job_cancel` stops
+   a build.
 4. `pio_artifacts(path, environment)` lists `firmware.bin`, `firmware.elf`, `partitions.bin`,
    `bootloader.bin`, `littlefs.bin` from `.pio/build/<environment>/`, plus any `releases/*.bin`,
    newest first.
@@ -113,11 +247,11 @@ colon-separated `PIO_PROJECT_ROOTS` environment variable for the app.
   it, or from a computer with USB (esptool or a web flasher).
 - Only `amd64`, like the rest of the app.
 
-## Projects, artifacts and signing
+## Release signing
 
-Projects live in `/share/android_dev/projects`; screenshots are written to `/share/android_dev/screenshots`. SDK files live in `/data/android-sdk`, Gradle downloads in `/data/gradle`, the pinned Gradle executable in `/data/tools/gradle-9.9.0`, adb keys in `/data/adb`, build logs in `/data/jobs`, the C/C++ compiler cache in `/data/ccache`, and signing materials in `/data/keystores`.
-
-Create a signing keystore with `keystore_create`. The tool returns its SHA-256 fingerprint, never its generated passwords. To sign with Gradle, provide `signing_keystore` to `gradle_run` and read the injected environment variables in your Android `signingConfigs`:
+Create a signing keystore with `keystore_create`. It returns the keystore's SHA-256
+fingerprint, but never its generated passwords. To sign a build, pass
+`signing_keystore` to `gradle_run`, and read these variables in your `signingConfigs`:
 
 ```kotlin
 signingConfigs {
@@ -132,8 +266,45 @@ signingConfigs {
 
 The `?.let` keeps debug builds working when no keystore is supplied.
 
-Keystores are included in app backups and are the only copy held by this app. Losing a release keystore can prevent updates to apps already published with it. Keep a separate secure backup too.
+> [!IMPORTANT]
+> Keystores are included in this app's backups, but the app holds the only copy.
+> Without it you may not be able to update an app you have already published, so keep
+> a separate, secure backup.
 
-## Resources
+## Where files are kept
 
-The app is intended for the HAOS amd64 Intel N100 host (4 cores, 31 GB RAM). Gradle is limited by default to 6 GB and 3 workers; builds run at low CPU priority (`nice 10`), so 4 workers is safe if Home Assistant stays responsive. Tune the app options to leave resources for Home Assistant and other apps. `gradle_daemon_idle_minutes` (default 180) is how long an idle Gradle daemon stays warm; a cold daemon adds roughly 20-60 s to the next build on this CPU.
+| Folder | Contents |
+|---|---|
+| `/share/android_dev/projects` | Projects |
+| `/share/android_dev/screenshots` | Screenshots |
+| `/share/android_dev/jobs` | The state of each job |
+| `/share/android_dev/testdata` | Files for `adb_push` |
+| `/share/android_dev/testruns` | Full test output |
+| `/data/android-sdk`, `/data/gradle`, `/data/tools` | SDK, Gradle downloads and Gradle itself |
+| `/data/platformio` | PlatformIO platforms, toolchains and libraries |
+| `/data/ccache` | C and C++ compiler cache |
+| `/data/adb` | adb keys, which identify this app to paired phones |
+| `/data/jobs` | Build logs |
+| `/data/keystores` | Signing keystores |
+
+## Troubleshooting
+
+**MCP requests fail with HTTP 503.** `mcp_token` is missing or shorter than 32
+characters. The app keeps running, but MCP stays off until you set one.
+
+**SDK tools are missing.** Turn on `accept_android_sdk_license`, then call `status`,
+which shows anything that isn't set up.
+
+**`adb_connect` can't reach the phone.** Check the port on the main Wireless
+debugging screen, as it changes, and make sure the phone is on Wi-Fi.
+
+**An instrumented test fails to start.** Something else is using UiAutomation. Call
+`ui_helper_stop` and try again.
+
+**The first build is slow.** It downloads the SDK, Gradle and dependencies. Later
+builds reuse them.
+
+## Installation
+
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **Android Dev** from the app store.
