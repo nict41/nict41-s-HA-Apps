@@ -1,14 +1,24 @@
 # SigmaDSP Flasher
 
-## Installation
+![SigmaDSP Flasher logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/sigmadsp_flasher/logo.png)
 
-Add this repository to Home Assistant (**Settings → Add-ons → Add-on Store →
-⋮ → Repositories**), install **SigmaDSP Flasher**, then open its
-Configuration tab before starting it.
+Reads, backs up and writes the self-boot EEPROM of an Analog Devices SigmaDSP board from
+Home Assistant, using a USB adapter or the host's own I²C bus.
 
-The add-on ships with `adapter: mock` and `allow_write: false`, so a first
-start touches no hardware and cannot write. That is deliberate — set the
-EEPROM parameters from your board's schematic first.
+> [!IMPORTANT]
+> Writing has not been confirmed on real hardware with a SigmaStudio export. Read
+> [Getting an image out of SigmaStudio](#getting-an-image-out-of-sigmastudio), and keep
+> the backup the app takes before each write.
+
+## Setup
+
+1. Install the app and open its **Configuration** tab before starting it. It starts with
+   a simulated adapter and writing turned off, so it can't touch any hardware yet.
+2. Set the EEPROM options from your board's schematic and the chip's datasheet.
+3. Connect the board (see [Hardware](#hardware)), and set `adapter`.
+4. Start the app, open its panel, and press **Probe**.
+5. Take a backup, then do a dry run.
+6. Turn on `allow_write` when you are ready to flash.
 
 ## Configuration
 
@@ -23,7 +33,7 @@ EEPROM parameters from your board's schematic first.
 | `eeprom_page_size` | `128` | From the datasheet — see the warning below. |
 | `eeprom_addr_width` | `2` | 2 for 24LC32 and larger, 1 for 24C01–24C16. |
 | `allow_write` | `false` | Must be on to write anything. |
-| `log_level` | `info` | |
+| `log_level` | `info` | How much detail to log. |
 
 **Page size matters.** Real EEPROMs wrap a write within the page rather than
 carrying into the next one, so a page size set too large silently corrupts
@@ -42,9 +52,9 @@ A plain FT232H breakout works with `pyftdi`. Wire `AD0` to SCL, `AD1` and
 2.2–4.7 kΩ to 3V3 are usually already on the DSP board; add them if a probe
 finds nothing.
 
-Pass it through to the add-on by leaving `usb: true` in place (it is on by
+Pass it through to the app by leaving `usb: true` in place (it is on by
 default). If `ftdi:///1` does not find it, set `log_level: debug` and check
-the add-on log, which lists what pyftdi can see.
+the app log, which lists what pyftdi can see.
 
 ### Host I²C
 
@@ -57,7 +67,7 @@ exist on the host — if it does not, add it to the `devices:` list in
 
 The ADI USBi (EVAL-ADUSB2EBZ, and the CY7C68013A clones flashed with ADI's
 firmware) is a Cypress FX2 running a vendor protocol with no supported Linux
-path. SigmaStudio will keep using it happily; this add-on cannot. If that is
+path. SigmaStudio will keep using it happily; this app cannot. If that is
 your only dongle, an FT232H is a few pounds and is what this was written for.
 
 ## Getting an image out of SigmaStudio
@@ -68,9 +78,9 @@ project, then use **Action → Link Compile Download** followed by the
 self-boot export for that IC. Put the resulting file in
 `/share/sigmadsp/images/`.
 
-**One honest caveat:** which exact SigmaStudio export file constitutes the
+**Not yet verified:** which exact SigmaStudio export file constitutes the
 self-boot EEPROM image has not been verified against hardware here. The
-add-on treats a raw `.bin` (or Intel `.hex`) as the image and writes it
+app treats a raw `.bin` (or Intel `.hex`) as the image and writes it
 byte-for-byte from offset 0. If your export is a `TxBuffer_IC_n.dat`, that is
 the *download* byte stream rather than a self-boot image — it carries the
 control-port framing the DSP expects over I²C, not the header format the
@@ -121,7 +131,7 @@ an automation would drive it. Paths are relative to the Ingress base URL.
 ```
 
 `confirm` must be `true` for a real write, and `allow_write` must be on in the
-add-on configuration. A dry run needs neither. The reply lists what happened
+app configuration. A dry run needs neither. The reply lists what happened
 step by step, and on a verification failure it includes `mismatch_offset` —
 the first byte that came back wrong.
 
@@ -132,7 +142,7 @@ the first byte that came back wrong.
 writing is enabled as attributes. Publishing is best-effort: a missing
 Supervisor token or an HA restart never fails a flash.
 
-## If it goes wrong
+## Troubleshooting
 
 **Probe finds nothing.** Wrong address, missing pull-ups, no shared ground,
 or the dongle is not passed through. Check `/api/status` first to confirm
@@ -153,4 +163,9 @@ was the right file (see the caveat above) before trying again.
 /share/sigmadsp/backups/   EEPROM backups, newest first in the UI
 ```
 
-Both survive add-on updates.
+Both survive app updates.
+
+## Installation
+
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **SigmaDSP Flasher** from the app store.

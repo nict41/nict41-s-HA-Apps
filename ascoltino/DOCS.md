@@ -1,5 +1,10 @@
 # Transcribe-a-bot
 
+![Transcribe-a-bot logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/ascoltino/logo.png)
+
+A Telegram bot that turns voice notes and audio files into text. The transcription runs
+on your own Home Assistant machine.
+
 ## Setup
 
 1. In Telegram, message **@BotFather**, send `/newbot` and copy the token.
@@ -57,3 +62,15 @@ switch to `parakeet` for 25 European languages. For anything else, switch `model
 The app's log tab only shows the startup banner, including the model and the
 allowed chat list. Per-message logs (received, downloaded, transcribed,
 ignored) are written to `/data/logs/bot.log` inside the app container.
+
+## Privacy
+
+Audio is transcribed on your Home Assistant machine and isn't sent to a transcription
+service. Telegram itself carries the messages in both directions, as with any bot.
+
+Set `allowed_chat_ids`. If you leave it empty, anyone who finds the bot can use it.
+
+## Installation
+
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **Transcribe-a-bot** from the app store.

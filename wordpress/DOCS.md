@@ -70,8 +70,7 @@ this app's configuration, and restart.
 ## External database (advanced)
 
 If you prefer to keep the database in a separate service (for example the
-official **MariaDB** app from the Home Assistant Community Add-ons, or any
-external MySQL-compatible server), set `db_host`, `db_password` and the
+official **MariaDB** app, or any external MySQL-compatible server), set `db_host`, `db_password` and the
 other `db_*` options:
 
 1. Install the MariaDB app and start it.

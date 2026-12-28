@@ -24,7 +24,7 @@ Ten people on the page is still **one** connection to Home Assistant, and
 Home Assistant's own frame hub is still the only thing talking to the
 printer.
 
-## ⚠️ Requirement: Elegoo integration 2.12.3.0 or newer
+## Requirement: Elegoo integration 2.12.3.0 or newer
 
 This app needs
 [nict41/HACS-elegoo-integration](https://github.com/nict41/HACS-elegoo-integration)
@@ -103,8 +103,7 @@ The app reads the camera straight from Home Assistant at
 
 Why not the Supervisor's token, like other apps? The Supervisor's API proxy
 holds back a response until it has the **whole** body, and a camera stream
-never ends — so through the proxy the app never received a single byte
-(1.0.1 and earlier failed exactly this way). Home Assistant itself has to be
+never ends, so the app would never receive a single byte. Home Assistant itself has to be
 reached directly, and it doesn't accept the Supervisor's token.
 
 Only set `core_url` if Home Assistant listens on a port other than 8123 or
@@ -151,15 +150,15 @@ hostname: the tunnel never sees Home Assistant itself.
 https://printer.yourdomain.com/?key=<your access key>
 ```
 
-The key is checked once and then remembered in a cookie (HttpOnly, SameSite
-=Lax, and Secure over the tunnel), so a reload or a bookmark of the bare
+The key is checked once and then remembered in a cookie (HttpOnly,
+SameSite=Lax, and Secure over the tunnel), so a reload or a bookmark of the bare
 address keeps working. The page also carries the key into its own stream
 URL, so it still works for anyone who blocks cookies outright.
 
 A wrong key gets `403`, a missing one `401`, and neither page says anything
 about what the key is.
 
-### 6. Optional: put Cloudflare Access in front of it
+### 7. Optional: put Cloudflare Access in front of it
 
 If you would rather hand out logins than a key, add a **Cloudflare Access**
 policy to that hostname (e.g. one-time PIN to a list of email addresses).
@@ -226,10 +225,6 @@ connection and then sent nothing at all — not even response headers — for
 20 seconds. That is the frame hub wedged rather than the camera being off:
 a camera that is merely down answers and then goes quiet, which is reported
 as "camera server has most likely stopped sending" instead.
-
-(On 1.0.1 and earlier this message appeared **every** time, and was wrong:
-it was the Supervisor's API proxy holding the stream back. Update to 1.0.2
-and set `ha_token`.)
 
 Reload the integration (**Settings → Devices & Services → Elegoo →
 Reload**). If that doesn't clear it, power-cycle the printer **while it is

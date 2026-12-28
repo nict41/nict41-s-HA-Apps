@@ -89,15 +89,9 @@ directly.
 
 The app sets `video: true` (HAOS's hardware category for mapping in
 available video/render devices) alongside explicit `/dev/dri` and
-`/dev/dri/renderD128` entries in `devices`. A bare `devices: [/dev/dri]`
-without `video: true` was tried first and looked correct - ONNX Runtime
-listed `OpenVINOExecutionProvider` first with no fallback warning - but
-the iGPU never actually clocked up during inference
-(`/sys/class/drm/card0/gt_act_freq_mhz` stayed at `0`), so something about
-plain device mapping alone wasn't sufficient on HAOS. The app runs as
-root inside its container either way (no `USER` directive anywhere in
-the image), so it isn't a matter of the container's own user needing
-`render`/`video` group membership on the host side.
+`/dev/dri/renderD128` entries in `devices`. Both are needed: in testing on
+Home Assistant OS, `devices` alone listed the OpenVINO provider without any
+warning, but the iGPU never did any work.
 
 ## Persistent storage
 
@@ -118,11 +112,11 @@ app to match:
 
 1. Edit the `FROM` line's implicit version - this app's own **version**
    field in `config.yaml` is used directly as the upstream image tag
-   (e.g. `v3.4.0-openvino`). Bump it to match your Immich server's
+   (e.g. `v3.4.1-openvino`). Bump it to match your Immich server's
    version with `-openvino` appended.
 2. Update the app (Supervisor rebuilds from the new tag) and restart.
 
-This app currently tracks `v3.4.0-openvino`. Check the [Immich releases
+The version this app currently uses is shown on its **Info** tab. Check the [Immich releases
 page](https://github.com/immich-app/immich/releases) for the latest
 version, and the [immich-machine-learning package
 page](https://github.com/immich-app/immich/pkgs/container/immich-machine-learning)

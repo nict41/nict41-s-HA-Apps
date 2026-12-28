@@ -91,7 +91,7 @@ is set to.
 | `max_duration_seconds` | `0` | Skip anything longer - hour-long mixes, full albums. `0` disables. |
 | `max_downloads_per_cycle` | `20` | Cap per cycle; the rest waits for the next one. |
 | `recheck_unavailable_days` | `30` | How long before re-checking a video YouTube says is unavailable. It backs off 6h → 1d → 3d → 1w → this, instead of retrying every cycle. `0` retires it for good. |
-| `download_timeout_minutes` | `120` | Cap on one track's whole job - fetch, SponsorBlock trim, audio extract, thumbnail embed. Was a fixed 30 minutes before 0.2.1. |
+| `download_timeout_minutes` | `120` | Longest time one track may take in total: fetch, SponsorBlock trim, audio extract and thumbnail embed. |
 | `progress_interval_seconds` | `30` | How often to log progress for a track in flight. `0` is off. |
 | `sleep_between_downloads` | `5` | Seconds between downloads. Raise it if YouTube starts challenging requests. |
 | `rate_limit` | `""` | Bandwidth cap, e.g. `1M`. Empty is unlimited. |
@@ -106,6 +106,25 @@ is set to.
 | `playlist_settings` | `[]` | Per-playlist `genre` and/or `folder` (see below). |
 | `extra_args` | `""` | Extra yt-dlp flags, appended last so they override anything above. |
 | `log_level` | `info` | `debug` logs every yt-dlp command line. |
+
+## Per-playlist genre and folder
+
+`playlist_settings` lets each playlist set the genre written to its
+downloads, and where they are saved:
+
+```yaml
+playlist_settings:
+  - playlist: "My Dub Playlist"      # title, list= id or full URL
+    genre: Dub
+  - playlist: PLxxxxxxxxxxxxxxxx
+    genre: Spoken Word
+    folder: /media/nas1/Podcasts/My Podcast
+```
+
+Every `folder` listed here is scanned for duplicates alongside `music_dir`,
+so moving a playlist's existing files into its folder never causes them to
+be downloaded again. A track on two playlists takes the settings of the
+first playlist it was found on.
 
 ## Entities
 
@@ -123,19 +142,18 @@ Published via MQTT discovery under a device named **YouTube Music Sync**:
 A notification automation, for example:
 
 ```yaml
-automation:
-  - alias: "Notify on new music"
-    trigger:
-      - platform: state
-        entity_id: sensor.youtube_music_sync_tracks_downloaded
-    condition:
-      - "{{ trigger.to_state.state | int > trigger.from_state.state | int }}"
-    action:
-      - service: notify.mobile_app
-        data:
-          message: >-
-            {{ state_attr('sensor.youtube_music_sync_tracks_downloaded',
-               'recent_downloads') | first }} saved to the library.
+alias: Notify on new music
+triggers:
+  - trigger: state
+    entity_id: sensor.youtube_music_sync_tracks_downloaded
+conditions:
+  - "{{ trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      message: >-
+        {{ state_attr('sensor.youtube_music_sync_tracks_downloaded',
+           'recent_downloads') | first }} saved to the library.
 ```
 
 ## Troubleshooting
@@ -173,31 +191,25 @@ different track that normalizes to the same filename under
 `%(title)s [%(id)s].%(ext)s`.
 
 **Settings look like they did not stick**
-Every start now logs the configuration in force, as an `Options:` line from
+Every start logs the configuration in force, as an `Options:` line from
 the startup script and a `Library: ... | dry_run: ... | aria2c: ...` line from
 the app, followed by each playlist URL. Compare those against the
 Configuration tab. If they disagree, the options were not read - which the
-app now refuses to start on, rather than running with its own defaults.
-Before 0.1.1 that substitution was silent, and showed up as `use_aria2c`
-turning itself off, playlists going missing, or a cycle quietly doing nothing
-because `dry_run` had reverted to true.
+app refuses to start on, rather than running with its own defaults.
 
-**Unavailable videos eating the per-cycle budget**
-Videos that are private, removed, members-only, geo-blocked or age-restricted
-used to be retried every single cycle, each one consuming a
-`max_downloads_per_cycle` slot and a request. Since 0.2.0 a failure that says
-the *video* cannot be fetched is backed off — 6 hours, a day, 3 days, a week,
-then `recheck_unavailable_days` — and the cycle summary counts them as
-`skipped as unavailable`. Captchas, rate limits, `aria2c exited with code 22`
-and network errors are untouched and still retry on the next cycle.
+**Videos counted as "skipped as unavailable"**
+These are private, removed, members-only, geo-blocked or age-restricted. Rather
+than retry them every cycle, the app waits longer each time: 6 hours, a day, 3 days,
+a week, then `recheck_unavailable_days`. Captchas, rate limits, `aria2c exited with code 22`
+and network errors still retry on the next cycle.
 
-Not a blacklist, deliberately: a private video can be made public again, a
+They are never given up on by default: a private video can be made public again, a
 geo-block can lift, a copyright claim can be resolved, and an age-restricted
 one starts working the moment you set `cookies_file`. If you would rather it
 never asked again, set `recheck_unavailable_days` to `0`.
 
 **A long track looks like it has hung**
-Since 0.2.1 a download in flight logs its progress every
+A download in progress logs its progress every
 `progress_interval_seconds`:
 
 ```
@@ -210,10 +222,7 @@ stops climbing, the transfer has stalled rather than the app.
 
 Note that the timeout covers the *whole* job, not just the transfer. A long
 mix spends most of its time in ffmpeg - extracting audio, trimming
-SponsorBlock segments, embedding artwork - with no network activity at all.
-Before 0.2.1 the cap was a fixed 30 minutes, and a track that needed longer
-failed, was classed as a transient error, and was retried from scratch every
-cycle for ever. If a very long track still times out, raise
+SponsorBlock segments, embedding artwork - with no network activity at all. If a very long track still times out, raise
 `download_timeout_minutes`.
 
 **Starting over**
@@ -221,22 +230,7 @@ Delete the app's `/data/state.db` (uninstall/reinstall) to clear the
 download history and library cache. Files already in the library are untouched
 and will simply be re-recognised on the next scan.
 
-## Per-playlist genre and folder
+## Installation
 
-`playlist_settings` lets each playlist set the genre written to its
-downloads, and where they are saved:
-
-```yaml
-playlist_settings:
-  - playlist: "Dub Tings"            # title, list= id or full URL
-    genre: Dub
-  - playlist: PLYwn70uGLQO1LP3-gh3uQVPWE2-NoJWFq
-    genre: Spoken Word
-    folder: /media/nas1/Podcasts/Universe Inside You
-```
-
-Every `folder` listed here is scanned for duplicates alongside `music_dir`,
-so moving a playlist's existing files into its folder never causes them to
-be downloaded again. A track on two playlists takes the settings of the
-first playlist it was found on.
-
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **YouTube Music Sync** from the app store.

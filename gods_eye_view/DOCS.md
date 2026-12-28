@@ -22,8 +22,8 @@ The app is reachable two ways, and both serve the same instance:
   the app's **Configuration → Network** tab.
 
 Direct access has no authentication until you give it some. Set `auth_username`
-and `auth_password` and that port gets a login screen; see *Exposing it beyond
-your LAN* below. Left unset, anyone who can reach the port can use the app, and
+and `auth_password` and that port gets a login screen; see [Exposing it beyond
+your LAN](#exposing-it-beyond-your-lan). Left unset, anyone who can reach the port can use the app, and
 your provider quota with it.
 
 ## Exposing it beyond your LAN
@@ -65,8 +65,8 @@ IP-restricted Google key there and the calls made from inside the container
 page scoped to tiles and geocoding alone.
 
 If you are already fronting this with Cloudflare, putting Cloudflare Access in
-front of the tunnel is stronger than this login and costs nothing at your scale
-— it authenticates at the edge, so unauthenticated traffic never reaches your
+front of the tunnel is stronger than this login, and free for small numbers of
+users: it authenticates at the edge, so unauthenticated traffic never reaches your
 machine at all. This login is there so the port is never open on its own.
 
 ## It works with no keys at all
@@ -113,14 +113,16 @@ extra_env:
   - CCTV_VEGVESEN_ENABLED=0
 ```
 
-Three upstream defaults changed under you in 0.3.0, and all three are
-overridable here: the OpenAI routes are now throttled to 30 requests per minute
-per client and the Google Places routes to 120, where both were unlimited
-(`GEV_RATELIMIT_OPENAI_PER_MIN`, `GEV_RATELIMIT_GOOGLE_PER_MIN`; `0` disables),
-and `TOMTOM_DAILY_TILE_BUDGET` fell from 40,000 to 6,000 so a 31-day month
-stays inside TomTom's free allowance. The CCTV packs also grew a lot — the
-catalog ceiling is now 4,000 cameras across a dozen countries, each pack with
-its own `CCTV_*_ENABLED` and `CCTV_*_MAX_SOURCES` switch.
+Upstream sets some limits by default, which you can change here:
+
+| Variable | Default | Limits |
+|---|---|---|
+| `GEV_RATELIMIT_OPENAI_PER_MIN` | 30 | OpenAI requests per minute for each client. `0` removes the limit. |
+| `GEV_RATELIMIT_GOOGLE_PER_MIN` | 120 | Google Places requests per minute for each client. `0` removes the limit. |
+| `TOMTOM_DAILY_TILE_BUDGET` | 6000 | Traffic tiles a day, which keeps a month inside TomTom's free allowance. |
+
+Each group of public cameras also has its own `CCTV_*_ENABLED` and
+`CCTV_*_MAX_SOURCES`.
 
 The full list, with explanations, is in
 [`.env.example`](https://github.com/bilawalsidhu/gods-eye-view/blob/main/.env.example)
@@ -136,76 +138,9 @@ That is deliberate: a writable credential form on port 8037 would be writable
 by anything that can reach the port. Manage keys in **Configuration → Options**
 instead — they are stored by Home Assistant like any other app secret.
 
-Until 0.3.0 this fell out of upstream's own gate, which refuses proxied
-requests and anything but a local `Host`. 0.3.0 has to present a local `Host`
-to get the metered routes working at all (see *Two ways in, one server*), so
-the panel's two endpoints are refused by the internal nginx instead. `/mcp`,
-upstream's local agent endpoint, is refused there for the same reason.
-
 Keys the panel did manage to save before (or that you place there yourself) live
 in `/data/.env` inside the app and survive restarts and updates. An app option
 always wins over a value in that file.
-
-## Two ways in, one server
-
-Home Assistant serves apps from `/api/hassio_ingress/<token>/`, so the app has
-to build every URL with that prefix. Vite is started with the live ingress path
-as its `--base`, an internal nginx normalises prefixed and unprefixed requests
-so both entry points reach the same server, and a small injected script prefixes
-the root-absolute URLs the app builds at runtime (`/api/...`, `/models/*.glb`).
-
-There is one more piece, and it is the reason the app would not load at all
-before 0.1.2. Home Assistant proxies ingress with aiohttp
-`params=request.query`, which parses the query string into a MultiDict and
-re-encodes it. Valueless parameters do not survive that round trip:
-`?import&url` — how Vite marks a `?url` asset import — arrives as
-`?import=&url=`, and Vite then serves the raw file instead of the JS module
-the browser is importing. nginx restores those markers before proxying.
-
-And one more, added in 0.3.0. Upstream now checks three things on its
-cost-bearing routes — place search, voice, the AI HUD, Street Level — and the
-app failed all three by passing the request on as the client had made it:
-
-- **Forwarding headers.** `X-Forwarded-For`, `X-Real-IP`, `Via` and
-  Cloudflare's `CF-Connecting-IP` among them, all read as proof a request came
-  from somewhere else and answered with 403. They are cleared rather than just
-  not set, so a tunnel that adds its own does not trip the gate either.
-- **`Origin`.** It has to equal the authority the app works out from its own
-  scheme and `Host`. The hop from nginx to the app is plain http, so a client
-  on https could never match.
-- **`Host`.** `HOST=0.0.0.0` used to mean "accept any `Host`". It no longer
-  does, and the `.local` suffix is no longer accepted by default either, so a
-  forwarded `homeassistant.local` is refused outright.
-
-And one consequence of the ingress path's *shape*, fixed in 0.3.1. That path
-is itself an `/api` path, and upstream added a catch-all so an unmatched API
-route answers JSON rather than the page:
-
-```js
-server.middlewares.use('/api', () => 404 {"error":"Unknown API route"})
-```
-
-Because the app runs with the ingress path as its `--base`, every document,
-module and asset request reaches the dev server under `/api/` — and middleware
-a plugin registers runs ahead of Vite's own, so the catch-all answered all of
-them before the prefix had been stripped. The whole app became that one error.
-The app therefore starts the dev server against a wrapper config that
-replaces that plugin with one which steps aside for anything under the base.
-Real API calls reach it with the base already stripped, so they still get
-upstream's JSON 404.
-
-So nginx now addresses the app as `127.0.0.1:4173`, with a matching `Origin`
-and no forwarding headers. Nothing is given up by this: the app listens on
-loopback inside the container and nginx is its only caller, so the `Host` it
-sees was never a boundary here. The boundary is the two listeners — ingress
-authenticated by Home Assistant, the published port with its optional login.
-
-Two consequences worth knowing:
-
-- Direct access on port 8037 serves the page at `/`, but its assets are fetched
-  under the ingress-shaped path. That is expected, not a misconfiguration.
-- If you reinstall the app, Home Assistant issues a new ingress token. The app
-  picks it up on the next start.
 
 ## Resource use
 
@@ -224,8 +159,7 @@ machine you view it on needs the GPU, not the one running Home Assistant.
 
 ## When it will not load
 
-The globe runs in your browser, so a stall there used to leave nothing at all
-in the app log. It now reports what only the page can see. Open the app
+The globe runs in your browser, which reports its progress to the app log. Open the app
 **Log** tab and look for `[client]` lines:
 
 ```
@@ -276,7 +210,7 @@ Everything persistent lives in the app's own `/data`:
 ## Troubleshooting
 
 **The sidebar panel is blank or stuck on "Initializing systems…"**
-See *When it will not load* above — the `[client]` log lines name what it is
+See [When it will not load](#when-it-will-not-load): the `[client]` log lines name what it is
 waiting on.
 
 **The log says it could not read the ingress path**
@@ -292,6 +226,11 @@ Keyless OpenSky polling is rate-limited per source IP. Add
 It needs `openai_api_key`, and the browser needs microphone permission — which
 browsers only grant on `https://` or `localhost`. Through the sidebar on an
 HTTPS Home Assistant this works; over plain `http://<host>:8037` it will not.
+
+## Development
+
+[DEVELOPMENT.md](https://github.com/nict41/nict41-s-HA-Apps/blob/main/gods_eye_view/DEVELOPMENT.md)
+explains how the sidebar and direct access share one server.
 
 ## Upstream's own boundaries
 

@@ -1,6 +1,6 @@
 # Kiwix Manager for Docker
 
-The same app as the [Home Assistant Kiwix add-on](../README.md), packaged for
+The same app as the [Home Assistant Kiwix app](../README.md), packaged for
 any Docker host. Browse the Kiwix catalog, download Wikipedia and other ZIM
 archives, and read them offline in the browser. Features:
 
