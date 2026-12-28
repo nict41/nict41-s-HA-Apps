@@ -24,35 +24,20 @@ finished GIFs.
 ## Setup
 
 The in-app **Help** page (the **?** icon in the gallery header) walks
-through all of this interactively, pre-filled with your own entity IDs, and
-can create the 3 automations in step 4 directly — using the app's own
-Supervisor-granted Home Assistant API access, no extra credentials or
-integrations needed. Restart the app once after upgrading to this
-version for that access to take effect. The steps below are the manual
-fallback (and step 3, the `rest_command:` block, is always a manual paste
-either way — Home Assistant has no API for creating those, only YAML).
+through these steps with your own entity IDs filled in. The steps below do the same by
+hand. Either way, you add the `rest_command:` block in step 3 yourself, because Home
+Assistant only accepts it in YAML.
 
 ### 1. Find the app's internal hostname
 
-Home Assistant gives every app a hostname of the form `{REPO}_{SLUG}` (with
-any `_` replaced by `-` to make it a valid DNS name), where `{SLUG}` comes
-from the app's `config.yaml` (`print_timelapse` here) and `{REPO}` is a
-hash generated from the URL of the repository the app was installed from.
-
-If you installed this app from **this** repository
-(`https://github.com/nict41/nict41-s-HA-Apps`), that hash is always
-`beb500c8`, so the app's hostname is:
+Your automations reach the app by its hostname, which is shown on its **Info** tab. If
+you installed it from this repository, it is always:
 
 ```
 beb500c8-print-timelapse
 ```
 
-This is the same for every user who adds this repository, and the same
-hash applies to the other apps in it too (e.g. `beb500c8-glance`). If
-you've forked this repository to your own URL, the hash will differ — you
-can confirm it for any installed app via the Supervisor API's `/addons`
-endpoint, or simply by checking the hostname your own working `rest_command`
-ends up using once you test it.
+If you installed it from your own fork, the first part is different.
 
 ### 2. Make snapshot images reachable by URL
 
@@ -114,54 +99,66 @@ Bambu Lab, etc.), but the shape is always the same: start a job when
 printing begins, snapshot + capture a frame on every progress change, and
 finish when the print completes.
 
-`job_id` needs to be generated once per print and reused across all three
-calls. Rather than a separate `input_text` helper, each automation below
-derives it from the print-status sensor's own `last_changed` timestamp —
-that only moves when the sensor's *value* changes, so it stays stable for
-the whole "printing" episode and needs no helper to hold it. Adjust the
-trigger entity IDs to match your printer:
+All three calls for a print must use the same `job_id`. The automations below use the
+time the print status changed to `printing`, so you don't need a helper to store it. The
+last one reads that time from `trigger.from_state`, because by then the status has
+already changed to `completed`.
+
+Change the entity IDs, and the `printing` and `completed` states, to match your printer:
 
 ```yaml
-automation:
-  - alias: "Timelapse: start"
-    trigger:
-      - trigger: state
-        entity_id: sensor.printer_print_status
-        to: "printing"
-    action:
-      - action: rest_command.timelapse_start
-        data:
-          job_id: "{{ trigger.to_state.last_changed.strftime('%Y%m%d_%H%M%S') }}"
+- alias: "Timelapse: start"
+  triggers:
+    - trigger: state
+      entity_id: sensor.printer_print_status
+      to: "printing"
+  actions:
+    - action: rest_command.timelapse_start
+      data:
+        job_id: "{{ trigger.to_state.last_changed.strftime('%Y%m%d_%H%M%S') }}"
 
-  - alias: "Timelapse: capture frame"
-    trigger:
-      - trigger: state
-        entity_id: sensor.printer_print_progress
-    condition:
-      - condition: template
-        value_template: >-
-          {{ trigger.to_state.state | int(0) != trigger.from_state.state | int(0) }}
-    action:
-      - action: camera.snapshot
-        target:
-          entity_id: camera.printer
-        data:
-          filename: "/config/www/print_progress.jpg"
-      - action: rest_command.timelapse_frame
-        data:
-          job_id: "{{ states.sensor.printer_print_status.last_changed.strftime('%Y%m%d_%H%M%S') }}"
-          percent: "{{ trigger.to_state.state | int }}"
+- alias: "Timelapse: capture frame"
+  triggers:
+    - trigger: state
+      entity_id: sensor.printer_print_progress
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.to_state.state | int(0) != trigger.from_state.state | int(0) }}
+  actions:
+    - action: camera.snapshot
+      target:
+        entity_id: camera.printer
+      data:
+        filename: "/config/www/print_progress.jpg"
+    - action: rest_command.timelapse_frame
+      data:
+        job_id: "{{ states.sensor.printer_print_status.last_changed.strftime('%Y%m%d_%H%M%S') }}"
+        percent: "{{ trigger.to_state.state | int }}"
 
-  - alias: "Timelapse: finish"
-    trigger:
-      - trigger: state
-        entity_id: sensor.printer_print_status
-        to: "completed"
-    action:
-      - action: rest_command.timelapse_finish
-        data:
-          job_id: "{{ states.sensor.printer_print_status.last_changed.strftime('%Y%m%d_%H%M%S') }}"
+- alias: "Timelapse: finish"
+  triggers:
+    - trigger: state
+      entity_id: sensor.printer_print_status
+      to: "completed"
+  actions:
+    - action: rest_command.timelapse_finish
+      data:
+        job_id: "{{ trigger.from_state.last_changed.strftime('%Y%m%d_%H%M%S') }}"
 ```
+
+If a print is paused and resumed, its status changes to `printing` again, so the rest is
+saved as a second timelapse.
+
+## The gallery
+
+The panel in your sidebar shows every finished GIF as a still picture. Press **play** to
+animate one. Click the **Archive** heading to collapse the section.
+
+While a print is being captured, **Capturing now** shows its latest frame and progress.
+If a capture is stuck there, for example after a cancelled print, delete it from its
+**⋮** menu. That never touches finished GIFs. A capture with no new frames for two hours
+is finished automatically, with `cancelled` in its name.
 
 ## API
 
@@ -171,24 +168,6 @@ automation:
 | POST   | `/frame`  | `job_id`, `percent` (0-100), `image_url`   |
 | POST   | `/finish` | `job_id`                                   |
 | GET    | `/gifs`   | —                                           |
-
-The ingress panel (this app, in your sidebar) shows a gallery of every
-archived GIF, with a summary bar (count + storage used, and most-recent
--capture time) and humanized timestamps/sizes, and follows your device's
-light/dark setting. While a print is being captured, a live **Capturing
-now** section shows each job's latest captured frame as a thumbnail
-alongside its progress, and the bar's most-recent-capture side reads
-**Capturing now** (reverting to the most-recent-capture time, and
-refreshing the gallery, once the capture finishes).
-
-Each archived GIF shows a still preview (a lightweight thumbnail generated
-alongside the GIF, not the full animated file) and only animates when you
-press **play** (press again to pause), so the gallery isn't a wall of
-looping animations. The **Archive** section can be collapsed (click its header)
-to get it out of the way - this is remembered per-browser. If a capture
-ever gets stuck in **Capturing now** (e.g. a print that never reached its
-final frame), use the **⋮** menu on that row to delete it — this only
-clears that job's captured frames, never an archived GIF.
 
 ## Options
 
@@ -228,6 +207,21 @@ To use it:
 `POST /finish`'s response includes `exported_to`: the absolute export path
 on success, or `null` if export is disabled or the copy failed (check the
 app's logs for the reason).
+
+## Troubleshooting
+
+**No GIF appears when a print finishes.** The three calls probably used different
+`job_id`s. `/finish` answers `404` with `no frames found` if so. Open the automation's
+trace in Home Assistant and compare them.
+
+**`/frame` fails.** The app couldn't fetch the snapshot. Open the `image_url` in a
+browser to check it.
+
+**The action `rest_command.timelapse_start` doesn't exist.** Restart Home Assistant after
+adding the `rest_command:` block for the first time.
+
+**The export to `/media` is missing.** Check the share is connected under **Settings →
+System → Storage**. The app's log gives the reason.
 
 ## Storage
 

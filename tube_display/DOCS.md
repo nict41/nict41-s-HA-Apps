@@ -1,10 +1,44 @@
 # Tube Display
 
-Renders Home Assistant information into pictures and pushes them to an IPSTube
-clock (six 135x240 colour IPS displays in a row, ESP32, custom firmware) that
-runs **[HA Tubes](https://github.com/nict41/HA-Tubes)** — the clock firmware that accepts pushed pictures on
-`POST http://<clock>/panel?tube=N` (install it with the [web installer](https://nict41.github.io/HA-Tubes/)). The stock time/date/weather firmware does
-not accept panels.
+![Tube Display logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/logo.png)
+
+Shows Home Assistant information on an IPSTube clock: six small colour screens in a row.
+Design screens in the browser, and the app draws them and sends them to the clock.
+
+## Contents
+
+- **Getting started:** [Requirements](#requirements), [Setup](#setup),
+  [Options](#options)
+- **Making screens:** [Screen editor](#screen-editor-ingress-panel),
+  [The screens file](#the-screens-file), [Widgets](#widgets),
+  [Your own pictures](#your-own-pictures)
+- **Using them:** [Actions](#actions-tube-display-integration),
+  [MQTT entities](#mqtt-entities-device-tube-display),
+  [The clock's button](#the-clocks-button), [Night mode](#night-mode),
+  [Several clocks](#several-clocks)
+- **Looking after it:** [Clock firmware updates](#clock-firmware-updates),
+  [Clock warnings](#clock-warnings-in-repairs), [Troubleshooting](#troubleshooting)
+- **Reference:** [Pushing to the clock](#pushing-to-the-clock),
+  [HTTP API](#http-api-port-8098),
+  [Faster pictures and transitions](#faster-pictures-gifs-and-transitions-ha-tubes-24-and-25),
+  [Live updates](#live-updates), [Development](#development)
+
+## Requirements
+
+- An IPSTube clock running [HA Tubes](https://github.com/nict41/HA-Tubes), which you can
+  install with its [web installer](https://nict41.github.io/HA-Tubes/). The firmware the
+  clock came with can't show pictures sent to it.
+- An MQTT broker, such as the Mosquitto broker app, with both Home Assistant and the clock
+  connected to it.
+
+## Setup
+
+1. On the clock's **Info** page, note its IP address and **MQTT ID**.
+2. In the app's **Configuration** tab, enter them as `clock_host` and `clock_mqtt_id`.
+   Add `clock_user` and `clock_password` if the clock's web page asks you to log in.
+3. Start the app, and open **Tube Display** in the sidebar.
+4. Make a screen in the [editor](#screen-editor-ingress-panel), or start from one in its
+   gallery, and save.
 
 ## Options
 
@@ -437,27 +471,26 @@ Without the integration, add a `rest_command` once (Home Assistant has no API fo
 ```yaml
 rest_command:
   tube_display_show:
-    url: "http://<addon-hostname>:8098/api/show"
+    url: "http://<app-hostname>:8098/api/show"
     method: POST
     content_type: "application/json"
     payload: '{"screen": "doorbell", "seconds": 30}'
 ```
 
-`<addon-hostname>` is the app's internal hostname, `{REPO_HASH}-tube-display`
+`<app-hostname>` is the app's internal hostname, `{REPO_HASH}-tube-display`
 (for this repository the hash is `beb500c8`, so `beb500c8-tube-display`; from
 the LAN you can also use the host's IP with the published port 8098).
 
 Then the automation:
 
 ```yaml
-automation:
-  - alias: "Doorbell rings -> show front door on the clock"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.doorbell
-        to: "on"
-    action:
-      - service: rest_command.tube_display_show
+alias: Show the front door on the clock when the doorbell rings
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: rest_command.tube_display_show
 ```
 
 ## Actions (Tube Display integration)
@@ -663,3 +696,25 @@ With HA Tubes 2.3.0 or later on the clock, pressing the clock's button while pan
 ## Your own pictures
 
 In the screen editor, pick an `image` tube and use **+ Upload** under *picture*. Pictures (.png, .jpg, .gif, .webp, .bmp, up to 10 MB) are saved in `tube_display/images/` next to `screens.yaml` (you can also copy files there with File editor or Samba) and used as `source: file:<name>`. The picture can be any size or shape: drag and zoom it into place under the library, and choose the colour behind it (see [Placing a picture](#placing-a-picture)). Transparent parts show that colour too.
+
+## Troubleshooting
+
+**The clock shows the time but no screens.** Check that `clock_host` and `clock_mqtt_id`
+match the clock's **Info** page, and that the **Tube Display Screen** select isn't set to
+**Clock**.
+
+**A widget shows a red `!`.** Its template failed. The app's log has the error.
+
+**A screen is missing from the rotation.** Either its `when` condition isn't met, or it
+has an error. `GET /api/status` lists errors under `config_errors`.
+
+**Saving fails with "could not update YAML".** The screens file has a mistake, such as the
+same field twice in one screen. The message names the line; fix it in the File editor.
+
+**A change to the screens file has no effect.** Check for a warning about an unknown field
+under `config_warnings` in `GET /api/status`. It is often a typing mistake.
+
+## Installation
+
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **Tube Display** from the app store.

@@ -36,6 +36,27 @@ Glance supports `${VAR_NAME}` syntax in its configuration file. The app
 automatically sets `GLANCE_BASE_URL` for ingress support. You can reference
 any other environment variable in your configuration.
 
+### Example
+
+A page with a calendar, the weather and an RSS feed:
+
+```yaml
+pages:
+  - name: Home
+    columns:
+      - size: small
+        widgets:
+          - type: calendar
+          - type: weather
+            location: London, United Kingdom
+      - size: full
+        widgets:
+          - type: rss
+            title: Home Assistant
+            feeds:
+              - url: https://www.home-assistant.io/atom.xml
+```
+
 ## Options
 
 | Option | Default | Description |
@@ -54,6 +75,13 @@ app's network configuration.
 ## Updating the dashboard
 
 After editing `glance/glance.yml`, restart the Glance app to apply changes.
+
+## Troubleshooting
+
+**The app stops after an edit.** The configuration probably has a mistake. Check the log.
+YAML is strict about indentation, so use spaces rather than tabs.
+
+**A change doesn't show.** Restart the app, then reload the page.
 
 ## Installation
 

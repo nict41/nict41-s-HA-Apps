@@ -2,170 +2,141 @@
 
 ![Pantry Tracker logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/pantry_tracker/logo.png)
 
-Scan a grocery barcode with your phone, look up the product automatically,
-snap a photo of its use-by date, and get notified before it goes off - all
-from a phone-first ingress panel.
+Scan a grocery barcode with your phone, take a photo of the use-by date, and get a
+reminder before the food goes off. The app runs in the Home Assistant sidebar and is
+designed for a phone.
 
-## How it works
+## Contents
 
-1. **Scan** a barcode with a live, full-screen camera view that scans
-   automatically as you point it at the barcode (via the browser's
-   `BarcodeDetector` API - works out of the box on Android Chrome, no app
-   permissions dance). The decoded barcode is looked up against
-   [Open Food Facts](https://world.openfoodfacts.org) - a free, keyless,
-   crowd-sourced product database - to pre-fill the product's name, brand,
-   quantity, category and photo (shown once found, if Open Food Facts has
-   one on file for that barcode - not every product does, especially
-   own-brand/discount items; tap **Photo of product** to take your own,
-   which is kept for that barcode and reused on every later scan) - a barcode already scanned before is served
-   instantly from a local cache instead of hitting Open Food Facts again.
-   Crowd-sourced data is sometimes wrong or garbled for a
-   particular barcode; correcting it before tapping "Add to pantry" (or
-   later, editing the item from the Pantry tab) fixes the cache too, so
-   the same barcode serves your correction next time instead of the
-   original. On a browser without live camera support, it falls back to
-   the phone's own photo-capture UI and decodes the barcode (via zbar) on
-   the app instead.
-2. Optionally open the same live camera view to **photograph the use-by/
-   best-before date** - line the date up in the on-screen frame and it
-   captures automatically once held steady for a moment (a shutter button
-   is also there as a manual override). The photo is cropped to just the
-   framed area and sent to a vision-capable model you run yourself (e.g.
-   [Open WebUI](https://openwebui.com)/Ollama hosting `glm-ocr`), which
-   reads the printed date back for you - the date is read **in the
-   background**, so capturing it never stops you moving straight on to
-   scan the next item, and the photo itself is kept so you can open it
-   later and compare it against the date that was read from it. A second
-   reader runs on the phone itself; its text is interpreted by the app and
-   compared with the vision model's result. The first use downloads about
-   30 MB of OCR files to the browser, then the browser cache keeps them for
-   later scans. The use-by photo still goes to your configured vision
-   endpoint for its independent reading.
-3. Review and **add it to your pantry**. Everything is editable before
-   saving, and a barcode that isn't found (or isn't scannable) just falls
-   back to manual entry - nothing blocks you from tracking an item.
-   For a recognized product, the Add form prefers the last nonblank location chosen
-   when adding that barcode, then a category-based suggestion. Suggestions
-   use fridge or cupboard for clear product groups; freezer is suggested only
-   for products tagged or named as frozen. Only a nonblank location chosen
-   when adding an item is remembered; edits and Freeze or Defrost actions do
-   not change that remembered choice.
-4. The **Pantry** tab groups items by effective use-by date and storage
-   location, with an Eat first list, search and filters. Rows let you edit,
-   mark one unit **Eaten** or **Binned**, Freeze or Defrost an item, undo a
-   finish or storage change, record when an item was opened, adjust its
-   count, or delete it. Defrost moves an item to the fridge and sets its
-   use-by date to tomorrow.
-5. A daily check sends one **Home Assistant summary notification** through
-   your chosen `notify.*` service for due items, with a repeat reminder
-   until you deal with them. For one item that has not expired, the
-   notification offers Freeze in place of Binned. Tapping it opens the **Pantry** tab. Home Assistant
-   sensors sync in the background at 00:05 local time, with a five-minute
-   check after startup to restore missing entities. Dashboard changes queue a
-   background refresh. **Send summary now** reports whether a summary was sent, nothing
-   was due, sending failed, or notifications are not configured.
-6. Every active item is also exposed as a Home Assistant sensor entity (no
-   extra setup), so you can build your own automations or dashboards
-   around your pantry too - see [Home Assistant entities](#home-assistant-entities).
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [Adding food](#adding-food)
+- [Managing your pantry](#managing-your-pantry)
+- [Notifications](#notifications)
+- [Reading dates from photos](#reading-dates-from-photos)
+- [Home Assistant entities](#home-assistant-entities)
+- [Privacy and storage](#privacy-and-storage)
+- [Troubleshooting](#troubleshooting)
+
+## Requirements
+
+- For live barcode scanning: Home Assistant opened over `https://`, for example
+  through Nabu Casa or a reverse proxy. Browsers don't allow a live camera view over
+  plain `http://`. Taking a photo of a barcode works either way.
+- For notifications: the Home Assistant companion app, or any other `notify.*`
+  service.
+- Optional: a vision model you run yourself, such as `glm-ocr` in
+  [Open WebUI](https://openwebui.com) or Ollama, as a second reader for use-by dates.
 
 ## Setup
 
-### 1. Configure the app
+1. Set the [options](#options) you want in the **Configuration** tab. None are
+   required.
+2. Start the app and open **Pantry Tracker** in the sidebar on your phone. It is only
+   available there, not on a port of its own.
+3. Open the **Scan** tab and add your first item.
+4. If you set up notifications, open **Settings** in the app and tap **Send summary
+   now** to test them.
 
-Open Pantry Tracker from its Home Assistant ingress panel; the app is ingress-only.
-
-Open Pantry Tracker’s **Configuration** tab in Home Assistant to set the options below, then start the app. `notify_days_before`,
-`notify_repeat_hours` and `notify_hour` can be left at their defaults here and
-changed later from the app's own **Settings** tab
-without a restart - `notify_service` and the vision model connection
-live in this Configuration tab only (restart the app after changing
-either), so a value saved once can never end up silently overriding a
-later change made here, across an app update or otherwise.
+## Options
 
 | Option | Default | Description |
 |---|---|---|
-| `notify_service` | _(blank)_ | A Home Assistant `notify.*` service, e.g. `notify.mobile_app_your_phone`. Blank disables notifications. Restart the app after changing it. |
-| `notify_days_before` | `3` | How many days before the use-by date counts as "expiring soon". |
-| `notify_repeat_hours` | `24` | How often to resend a reminder for an item still due. |
-| `notify_hour` | `8` | Hour of the day to send the daily summary notification, using the app's time zone. |
-| `vision_api_base` | _(blank)_ | Base URL of an OpenAI-compatible `/chat/completions` endpoint hosting a vision model (Open WebUI, Ollama, etc.), e.g. `http://192.168.1.50:8080/api`. Blank disables photo date extraction. |
-| `vision_api_key` | _(blank)_ | Optional bearer token for the endpoint above. |
-| `vision_model` | `glm-ocr:latest` | The vision model name to request. |
+| `notify_service` | _(blank)_ | A Home Assistant `notify.*` service, such as `notify.mobile_app_your_phone`. Blank turns notifications off. |
+| `notify_days_before` | `3` | How many days before the use-by date an item counts as expiring soon. |
+| `notify_repeat_hours` | `24` | How often to repeat a reminder for an item that is still due. |
+| `notify_hour` | `8` | Hour of the day to send the daily summary. |
+| `vision_api_base` | _(blank)_ | Base URL of an OpenAI-compatible endpoint with a vision model, such as `http://192.168.1.50:8080/api`. Blank turns this reader off. |
+| `vision_api_key` | _(blank)_ | Bearer token for that endpoint, if it needs one. |
+| `vision_model` | `glm-ocr:latest` | Name of the vision model. |
 
-Finding the exact `notify_service` name: **Developer Tools → Actions**,
-search for "notify", and use the dotted id shown there (e.g.
-`notify.mobile_app_your_phone`).
+To find your `notify_service`, open **Developer tools → Actions** and search for
+"notify".
 
-### 2. Open it on your phone
+`notify_days_before`, `notify_repeat_hours` and `notify_hour` can also be changed in
+the app's own **Settings** tab, without a restart. The others can only be set here.
 
-Open the app from the Home Assistant sidebar and use the **Scan** tab - it's
-built mobile-first, with big touch targets and native camera capture.
+## Adding food
 
-Open `/<slug>/add` to start scanning.
+1. **Scan the barcode.** Point the camera at it and it scans by itself. The name,
+   brand, quantity, category and picture are filled in from
+   [Open Food Facts](https://world.openfoodfacts.org) if it knows the product.
+2. **Photograph the use-by date.** Line the date up in the frame and hold still, or
+   press the shutter button. The date is read in the background, so you can carry on.
+3. **Check the details** and tap **Add to pantry**.
 
-### A note on live camera access
+Every field can be edited. If a barcode can't be read or isn't found, fill the form in
+by hand, or tap **Enter manually** to skip scanning. If the camera can't run live, the
+app uses your phone's camera to take a photo instead.
 
-The live, auto-scanning camera view needs a **secure context** - your
-Home Assistant instance reached over `https://` (Nabu Casa remote access,
-or a local reverse proxy/certificate), not plain `http://`. This is a
-browser platform rule (`getUserMedia`), not something this app can work
-around - over plain HTTP, live scanning is unavailable everywhere, not
-just here, and the app detects this and tells you rather than failing
-silently.
+**Corrections are remembered.** Open Food Facts is written by volunteers, so details
+are sometimes wrong. When you correct them, the app uses your version for that barcode
+from then on. You can also take your own **Photo of product**.
 
-Taking a photo (for either the barcode or the use-by date) does not need
-HTTPS.
+**Storage location.** The app suggests the last place you chose when adding that
+product, then one based on its category. It suggests the freezer only for products
+described as frozen.
 
-## Using the app
+## Managing your pantry
 
-Pantry groups items under **Expired**, **Use soon**, **Later**, **Needs a date**, and **Freezer**. The Add form keeps optional fields under **More details**. Settings includes **Send summary now**.
+The **Pantry** tab groups items under **Expired**, **Use soon**, **Later**, **Needs a
+date** and **Freezer**. **Eat first** shows the items due within a week. You can search,
+and filter by location or food group.
 
-- **Scan** - tap "Scan barcode" to open your camera, snap the barcode, and
-  the product details are looked up automatically. The camera shows a torch button
-  when the device supports it. If Open Food Facts can't
-  be reached, the app says so and you can fill the details in by hand. If a
-  barcode can't be read or isn't found, you can still fill the form in by hand, or tap
-  "Enter manually" to skip scanning entirely. Tap "Photo of use-by
-  date" to capture the expiry date from a photo of the packaging, then tap
-  "Add to pantry" right away - the date is read in the background and
-  fills in on its own once it's done (check the Pantry tab), since OCR on
-  packaging print is best-effort and isn't worth waiting around for. If
-  no year is printed, the app uses the nearest upcoming date (or one up
-  to 30 days ago, so forgotten food still shows as expired), and a date
-  over 180 days in the past is treated as a misread year. A
-  date typed into the field by hand always wins over a background read
-  that disagrees with it.
-- **Pantry** - everything you're tracking, grouped under **Expired**, **Use soon**,
-  **Later**, **Needs a date**, and **Freezer**, with search and All, Fridge,
-  Cupboard, Freezer, Needs a date, and food-group filters. Dates shown
-  as e.g. "1 July 2027", with a **Reading use-by date…** spinner shown
-  while a background read is still in progress for that item. Each item
-  with a stored photo has a **View use-by photo** link, opening it in
-  the app so you can compare it against the date that was read from it. Each item has **Edit**
-  (correct the name, quantity, category, or notes; pick a new date by
-  hand, or tap **Rescan use-by date** to read it from a fresh photo the
-  same way as when first adding the item - this also runs in the
-  background), **Eaten**, **Binned**, **Freeze**, **Defrost**, and **Opened** (one unit at a time, with a short
-  Undo action), opened-date and storage-location controls, quantity, and
-  **Delete**. Eat first shows up to three items due within a week, with Show all when more qualify.
-  Search and location or food-group filters stay in place while the list
-  refreshes. Settings includes this and last month's eaten and binned
-  totals, plus the most-binned items this month.
-- **Settings** - the notification knobs above, a **Send summary now** button to
-  run a check immediately instead of waiting for the next scheduled one,
-  status lines showing whether the vision model and Home Assistant sync
-  are configured, and an **Export pantry data** button for JSON.
+| Action | What it does |
+|---|---|
+| **Eaten**, **Binned** | Marks one unit as finished. You can undo it for a short time. |
+| **Freeze** | Moves the item to the freezer, so it no longer has a due date. |
+| **Defrost** | Moves it to the fridge and sets the use-by date to tomorrow. |
+| **Opened** | Records when you opened it. |
+| **Edit** | Changes any detail, or rescans the use-by date. |
+| **View use-by photo** | Shows the photo, so you can compare it with the date. |
+| **Delete** | Removes the item and its use-by photo. |
 
-### Date reading confidence
+The app's **Settings** tab has the reminder settings, **Send summary now**, eaten and
+binned totals for this month and last, the connection status and a JSON export of your
+data.
 
-Each photo read is checked by on-device OCR and the configured vision model. **✓ Both readers agree** means both produced the same date. **Check this date against the photo** means only one reader found a date. **Readings differ** shows both candidate dates; choose the one printed on the package. **Couldn't read the date** means neither reader found a date; use Edit to rescan or enter it by hand. The parser ranks multiple date candidates using labels and packaging context, and compares both readers’ candidate lists. Common OCR character confusions are repaired conservatively. For uncertain or unread readings, tap a digit-bearing OCR line to try it again in lenient mode; confirm the formatted date before it is saved. The parser accepts dates such as `01/03/2027`, `01 03 27`, `010327`, and `28 JAN 27`, while rejecting unrelated batch codes.
+## Notifications
+
+One summary a day lists everything that is due, and repeats until you deal with it.
+Tapping it opens the **Pantry** tab.
+
+If a single item is due, the notification has buttons to mark it. For one that hasn't
+expired yet, **Freeze** takes the place of **Binned**.
+
+**Send summary now** says whether a summary was sent, nothing was due, sending failed or
+notifications are not set up.
+
+## Reading dates from photos
+
+Two readers look at each photo: one that runs on your phone, and the vision model if you
+have set one up. The app compares their results:
+
+| Message | Meaning |
+|---|---|
+| **✓ Both readers agree** | Both found the same date. |
+| **Check this date against the photo** | Only one reader found a date. |
+| **Readings differ** | They found different dates. Choose the one on the packet. |
+| **Couldn't read the date** | Neither found one. Use **Edit** to rescan or type it. |
+
+If a reading is uncertain, tap a line of the recognised text to try it again, then
+confirm the date.
+
+- Dates such as `01/03/2027`, `01 03 27`, `010327` and `28 JAN 27` are understood, and
+  batch codes are ignored.
+- If no year is printed, the app uses the nearest upcoming date, or one up to 30 days
+  ago.
+- A date more than 180 days in the past is treated as a misread year.
+- A date you type always wins over one read from a photo.
+
+The first use downloads about 30 MB of text recognition files to your browser, which
+keeps them for later.
 
 ## Home Assistant entities
 
-With no extra setup beyond installing the app, your pantry is also
-exposed as Home Assistant sensor entities, using the app's own
-Supervisor-granted access to the Home Assistant API - no MQTT setup or
-extra credentials needed.
+Your pantry also appears as Home Assistant sensors, with nothing to set up.
 
 - `sensor.pantry_tracker_summary` - state is the number of actively
   tracked items. Attributes include `expiring_soon`, `expired`, and
@@ -177,45 +148,59 @@ extra credentials needed.
   useful as an automation trigger for a specific item. The entity
   disappears once that item is consumed or deleted.
 
-Example automation, in case you'd rather route alerts yourself instead of
-(or alongside) the built-in `notify_service` option:
+For example, to flash a light when something expires:
 
 ```yaml
-automation:
-  - alias: Flash a light when something in the pantry expires
-    trigger:
-      - platform: state
-        entity_id: sensor.pantry_tracker_summary
-        attribute: expired
-    condition:
-      - condition: template
-        value_template: "{{ trigger.to_state.attributes.expired > 0 }}"
-    action:
-      - service: light.turn_on
-        target:
-          entity_id: light.kitchen
-        data:
-          flash: short
+alias: Flash a light when something in the pantry expires
+triggers:
+  - trigger: state
+    entity_id: sensor.pantry_tracker_summary
+    attribute: expired
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.expired > 0 }}"
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.kitchen
+    data:
+      flash: short
 ```
 
-States set this way aren't tied to a registered integration, so they
-briefly disappear across a Home Assistant restart until the republish job
-checks for them (within five minutes) and restores them.
+These sensors disappear when Home Assistant restarts, and the app restores them within
+five minutes.
 
-## Storage
+## Privacy and storage
 
-All pantry data is stored locally in `/data/pantry.db` (SQLite), and each
-item's use-by date photo (if any) in `/data/photos/` - kept so you can
-re-open it later to compare against the date that was read from it, and
-removed automatically if the item itself is deleted. Product photos you
-take are stored per barcode in `/data/product_photos/`, and Open Food Facts
-thumbnails in `/data/product_images/`. Both are kept after an item is deleted,
-so the next scan of that product still has an image. Use-by photos for consumed
-items are removed after 30 days; active items and their photos are retained.
-The on-device OCR runs in your phone browser. Its recognized text is sent to this app for date interpretation. A barcode digit string goes to Open Food Facts, and the use-by-date photo goes to the vision model endpoint you configure yourself.
+| What | Where it goes |
+|---|---|
+| Barcode number | Open Food Facts, the first time you scan a product |
+| Use-by photo | The vision endpoint you set up, if any |
+| Text recognised on your phone | This app only |
+
+Your data stays in the app's own storage and is included in its backups:
+
+- `/data/pantry.db`: your items
+- `/data/photos/`: use-by photos. These are deleted with the item, or 30 days after it
+  is finished.
+- `/data/product_photos/` and `/data/product_images/`: product pictures. These are kept
+  after an item is deleted, for the next time you scan it.
+
+## Troubleshooting
+
+**The live camera doesn't open.** Open Home Assistant over `https://`. If you already
+do, check that your browser or the companion app is allowed to use the camera.
+
+**A product isn't found.** Not every product is in Open Food Facts, especially shops'
+own brands. Fill in the details once and they are remembered.
+
+**No notifications arrive.** Use **Send summary now** and read the message it gives.
+Restart the app after changing `notify_service`.
+
+**The date is never read.** Settings shows whether the vision model is configured.
+Retake the photo with the date filling the frame and no glare, or type the date in.
 
 ## Installation
 
-See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to
-add this repository to Home Assistant, then install **Pantry Tracker** from
-the app store.
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **Pantry Tracker** from the app store.
