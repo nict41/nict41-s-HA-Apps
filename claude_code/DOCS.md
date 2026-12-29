@@ -1,6 +1,6 @@
 # Claude Code (HA Server)
 
-This is [sproft/hass-claude](https://github.com/sproft/hass-claude)'s Claude Code app with a Remote Control server added. Everything below the first two sections is upstream's guide, unchanged except where this copy behaves differently. The additions are in [Remote Control server](#remote-control-server) and [Moving from the original app](#moving-from-the-original-app); [README.md](README.md) lists every change.
+![Claude Code (HA Server) logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/claude_code/logo.png)
 
 Run [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Anthropic's AI coding assistant, in a terminal inside your Home Assistant sidebar.
 
@@ -11,6 +11,26 @@ Three things to know before you start:
 - **It uses your own Claude account.** A Claude Pro or Max subscription, or an Anthropic API account with credits. Usage draws on your plan or is billed to you.
 - **It has real access to your Home Assistant.** Read and write on your configuration folder, and the ability to call services. That is what makes it useful, and it is worth understanding before you install. See [What Claude can reach](#what-claude-can-reach).
 - **Anyone who can sign in to your Home Assistant can use it.** The terminal is a shell on your system behind a sidebar icon. Think twice on an instance that is shared or reachable from the internet.
+
+This is [sproft/hass-claude](https://github.com/sproft/hass-claude)'s app with a [Remote Control server](#remote-control-server) added, and most of this guide is theirs. [The README](https://github.com/nict41/nict41-s-HA-Apps/blob/main/claude_code/README.md#based-on-hass-claude) lists what this copy changes.
+
+## Contents
+
+- [Before you start](#before-you-start)
+- [Install](#install)
+- [Sign in](#sign-in)
+- [Your first five minutes](#your-first-five-minutes)
+- [Working safely](#working-safely)
+- [Everyday use](#everyday-use)
+- [Settings](#settings)
+- [Remote Control server](#remote-control-server)
+- [Moving from the original app](#moving-from-the-original-app)
+- [Keeping your session alive](#keeping-your-session-alive)
+- [What Claude can reach](#what-claude-can-reach)
+- [Updating Claude Code](#updating-claude-code)
+- [Backups and removal](#backups-and-removal)
+- [Troubleshooting](#troubleshooting)
+- [Support](#support)
 
 ---
 
@@ -208,7 +228,7 @@ The `disallow_actions` baseline is `homeassistant.stop`, `supervisor.core_stop`,
 
 `enable_mcp` behaves asymmetrically, which is worth knowing before you touch it. Turning it **on** also pre-approves Claude reading files in your config folder, so it stops asking about every file. Turning it back **off** undoes neither: the connection and the read pre-approvals stay in your settings until you remove them by hand. On a fresh install that has never run with it on, Claude has no entity access and asks before opening each file.
 
-There is one more option, `working_directory`, which sets the folder the terminal opens in. It defaults to `/homeassistant` and most people never need to change it. If you point it somewhere that does not exist, the app logs a warning and opens in `/homeassistant` instead.
+Most people never need to change `working_directory`. If you point it somewhere that does not exist, the app logs a warning and opens in `/homeassistant` instead.
 
 `unattended_mode` is for letting a long job run with nobody watching the terminal. You still start the job yourself, in the terminal this app provides: the app has no scheduler or non-interactive entry point of its own, so "unattended" means you type the task and walk away, not that Home Assistant can start Claude for you. Turning the option on sets `permissions.defaultMode: bypassPermissions` and exports `IS_SANDBOX=1`, which together let Claude Code run without per-tool permission prompts while this app is root inside its container.
 
@@ -222,8 +242,6 @@ Two more mechanical notes. If you had set a custom `permissions.defaultMode` you
 
 ## Remote Control server
 
-*Added in this copy of the app.*
-
 Claude Code can be driven from the Claude mobile app or claude.ai/code in two ways:
 
 | | A session with Remote Control on (`/remote-control`, or `remoteControlAtStartup`) | The Remote Control server (`claude remote-control`, this option) |
@@ -236,7 +254,7 @@ Claude Code can be driven from the Claude mobile app or claude.ai/code in two wa
 
 With `remote_control_server` on (the default here), the app starts `claude remote-control` in the working directory as soon as it boots, and restarts it if it exits. It backs off up to five minutes between attempts if it keeps failing, for example while the network is down. You don't need to open the panel for it to start. The sidebar terminal keeps working as before, alongside it.
 
-**Sign in through the terminal first.** The server uses the same Claude login as the terminal, from `/homeassistant/.claudecode`. Until there is one, the log says so once a minute and the server waits.
+**Sign in through the terminal first.** The server uses the same Claude login as the terminal, from `/homeassistant/.claudecode`. Until there is one, the log says so once a minute and the server waits. It starts by itself within a minute of you signing in, and the device then appears in the Claude app.
 
 **Watching it.** It runs in a detached tmux session called `remote-control`. From the terminal, `tmux attach -t remote-control` shows its status screen, and pressing space there shows a QR code. `Ctrl+b` then `d` leaves it running. Start, exit and restart lines also appear in the app's **Log** tab.
 
@@ -251,8 +269,6 @@ With `remote_control_server` on (the default here), the app starts `claude remot
 ---
 
 ## Moving from the original app
-
-*Added in this copy of the app.*
 
 Your conversations, memory, settings, MCP servers and Claude login are in `/homeassistant/.claudecode`, which every copy of the app uses. They carry across without any copying.
 
@@ -332,6 +348,18 @@ On machines with little RAM, leave `auto_update_claude` off and update by hand n
 
 ---
 
+## Backups and removal
+
+| What | Where it is kept | When you uninstall the app |
+|---|---|---|
+| Claude login, conversations, memory and settings | `/homeassistant/.claudecode`, in Home Assistant's own backups | Stays |
+| Claude Code itself, and tools added with `npm install -g` | The app's `/data` folder, in the app's backups | Deleted |
+| The app's options | The app's backups | Deleted |
+
+To remove everything, sign out first with `/logout` inside Claude, uninstall the app, then delete the `.claudecode` folder from your configuration folder.
+
+---
+
 ## Troubleshooting
 
 ### I cannot paste the login code, or I get a "400" error
@@ -363,6 +391,13 @@ If you are on Proxmox and it still happens instantly, check the log with `dmesg 
 Fixed in 1.2.79. Update the app and restart it, and the app repairs the setting that caused it on the next start.
 
 If you are stuck on an older version, turn `auto_update_claude` **off** first. With it on, the app updates, crashes, gets restarted by the watchdog, and repeats.
+
+### The device does not appear in the Claude app
+
+1. Check that `remote_control_server` is `true`, and look in the **Log** tab for a line starting `Remote Control server`.
+2. If it says Claude Code is not signed in, [sign in](#sign-in) through the terminal. The server starts within a minute.
+3. If it keeps exiting and restarting, open the terminal and run `tmux attach -t remote-control` to see why.
+4. Make sure your phone uses the same Claude account.
 
 ### A change on the Configuration tab did nothing
 

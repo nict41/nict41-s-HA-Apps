@@ -2,94 +2,71 @@
 
 ![CPU Performance Governor logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/cpu_governor/logo.png)
 
-Sets the host CPU [cpufreq scaling
-governor](https://www.kernel.org/doc/html/latest/admin-guide/pm/cpufreq.html)
-- `performance` by default - so CPU-bound jobs get the full clock ceiling
-instead of being held down by the host's default `powersave` governor. It
-applies the governor on start and **re-applies it automatically on every
-host boot** (`boot: auto`, `startup: system`).
+Sets the host CPU's [cpufreq scaling
+governor](https://www.kernel.org/doc/html/latest/admin-guide/pm/cpufreq.html),
+`performance` by default, so CPU-heavy jobs get the full clock speed. It applies the
+governor each time it starts, including after the host restarts.
 
-## Why
+## Contents
 
-Home Assistant OS can leave the CPU on the `powersave` governor. On the Intel
-N100 mini PC this app was written for, that held the cores at about 2.5 GHz
-under sustained load, instead of the 3.4 GHz they can reach. Long CPU-bound
-jobs suffer most, such as the [`immich_ml`](../immich_ml) app working through a
-backlog of photos.
+- [Is it for you?](#is-it-for-you)
+- [Security](#security)
+- [Setup](#setup)
+- [Options](#options)
+- [Checking that it worked](#checking-that-it-worked)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Going back and removing the app](#going-back-and-removing-the-app)
+- [Installation](#installation)
 
-## Why it needs a privileged container
+## Is it for you?
 
-An app that simply writes
-`/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor` does not work on Home
-Assistant OS:
+Home Assistant OS can leave the CPU on the `powersave` governor. On the Intel N100 mini PC
+this app was written for, that held the cores at about 2.5 GHz under sustained load
+instead of the 3.4 GHz they can reach. Long CPU-heavy jobs gain most, such as the
+[Immich ML](https://github.com/nict41/nict41-s-HA-Apps/tree/main/immich_ml) app working
+through a backlog of photos.
 
-- A regular Supervisor app, **even with `full_access: true` and
-  `privileged: [SYS_ADMIN, SYS_RAWIO, SYS_RESOURCE, SYS_MODULE]` declared**,
-  still gets `/sys/devices/system/cpu/...` mounted **read-only**. Writing
-  `scaling_governor` from inside it fails with `Read-only file system`.
-- Supervisor's app privilege model is **not** a 1:1 mapping to Docker's
-  real `--privileged` flag. Real `--privileged` also remounts `/sys`
-  read-write and drops the capability/AppArmor restrictions; declaring
-  `privileged:` capabilities and `full_access: true` in `config.yaml` is
-  **not** sufficient to get that.
+The cost is higher power use and more heat. If your system is mostly idle, you don't need
+this app.
 
-What does work is a container started with Docker's own flags on the host's
-Docker socket:
+## Security
+
+> [!WARNING]
+> This app is highly privileged. It has full hardware access and access to the host's
+> Docker socket, which amounts to full control of the machine. Install it only if you are
+> comfortable with that.
+
+It uses Docker only to manage one helper container, `cpu-governor-performance`. Changing
+a kernel setting on the host isn't possible with fewer permissions; [How it
+works](#how-it-works) explains why.
+
+## Setup
+
+1. On the app's **Info** tab, turn **Protection mode** off. Home Assistant doesn't give an
+   app access to Docker while it is on.
+2. Leave **Start on boot** on, so the governor is applied after every host restart.
+3. Start the app and [check the log](#checking-that-it-worked).
+
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `governor` | `performance` | The governor to apply to every core. |
+
+Which governors you can use depends on the host's cpufreq driver. `intel_pstate`, used by
+the N100, offers `performance` and `powersave`. Others may add `ondemand` and
+`conservative`. To see the ones your host offers, run this in a terminal app:
 
 ```sh
-docker run -d \
-  --name cpu-governor-performance \
-  --restart unless-stopped \
-  --privileged --pid=host \
-  alpine sh -c '
-    for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-      echo performance > "$f"
-    done
-    exec sleep infinity'
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors
 ```
 
-`--privileged --pid=host` gives a genuine read-write view of the host's
-`scaling_governor`, and `--restart unless-stopped` re-applies it on every
-Docker daemon start (i.e. every host boot).
+Restart the app after changing the option.
 
-## How this app works
+## Checking that it worked
 
-Rather than assume, the app **tries both at runtime on the actual host**
-and reports which path it took in its log:
-
-1. **Strategy A - direct write.** It declares `full_access: true` and
-   `privileged: [SYS_ADMIN, SYS_RAWIO, SYS_RESOURCE, SYS_MODULE]`, then
-   tries to write `scaling_governor` for every core and read it back. If a
-   (future) Supervisor ever grants a writable `/sys`, this succeeds and
-   **no sidecar is used** - the app just sets the value and idles. At
-   present it fails (read-only `/sys`, as above) and the app moves on.
-2. **Strategy B - privileged sidecar (what normally runs).**
-   With `docker_api: true` for host Docker API access, the app becomes
-   the versioned, documented **owner** of exactly the sidecar container
-   shown above. On every start it force-removes any existing
-   `cpu-governor-performance` container and recreates it, baking in the
-   configured `governor`. The actual privilege escalation still happens one
-   level down, in a container the app spawns - which is the only place
-   Docker's real `--privileged`/`--pid=host` semantics are available.
-
-Either way the result is the same: all cores get the requested governor,
-and it survives reboots.
-
-### Idempotency
-
-The sidecar is always `docker rm -f`'d and recreated on start, so
-restarting or reinstalling the app never leaves duplicate containers
-behind. It replaces any existing container named `cpu-governor-performance`.
-
-## Configuration
-
-| Option | Description |
-|---|---|
-| `governor` | The cpufreq scaling governor to apply to every core. Default `performance`. Set to `powersave` to revert, or try `ondemand`/`conservative` if the host kernel's cpufreq driver supports them - no code edit needed. |
-
-## Verifying it worked
-
-Watch the app's log on start. It normally shows the fallback:
+The log normally shows this:
 
 ```text
 Requested CPU scaling governor: performance
@@ -99,17 +76,16 @@ Sidecar 'cpu-governor-performance' started.
 cpu0 scaling_governor now reads: performance (target: performance)
 ```
 
-`/sys` is readable (just not writable) from the app, so the
-`cpu0 scaling_governor now reads: performance` line is a real confirmation
-the governor actually changed on the host.
-
-To confirm from the host directly (SSH / Terminal app):
+The last line is read back from the host, so it confirms the change. You can also check
+every core from a terminal app:
 
 ```sh
-cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor   # every line: performance
-# under load, clocks should now reach the boost ceiling:
+cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
 grep MHz /proc/cpuinfo
 ```
+
+The first command should print `performance` for each core. The second shows the clock
+speeds, which should reach the CPU's maximum under load.
 
 ### The real test: a full host reboot
 
@@ -121,33 +97,61 @@ host (**Settings → System → Hardware → power menu → Reboot Host**, or
 action - restored by this app's `boot: auto` (and, as a backup, the
 sidecar's own `--restart unless-stopped`).
 
+## How it works
+
+The Supervisor mounts `/sys` read-only inside every app, even one that declares
+`full_access` and the `SYS_ADMIN`, `SYS_RAWIO`, `SYS_RESOURCE` and `SYS_MODULE`
+capabilities. Writing the governor from inside an app then fails with `Read-only file
+system`. Only Docker's own `--privileged` flag gives a writable `/sys`, and an app can't
+ask for that.
+
+So the app tries two ways, and logs which one it used:
+
+1. **Direct write.** It writes the governor for every core and reads it back. This
+   currently fails, as above, but would be used if a future Supervisor allowed it.
+2. **Helper container.** Through the Docker API, it starts a small Alpine container named
+   `cpu-governor-performance` with `--privileged --pid=host`, which sets the governor and
+   then idles.
+
+The helper container keeps running, with the restart policy `unless-stopped`, so Docker
+also starts it again after a host restart. The app removes and recreates it on every
+start, so there is never more than one. It replaces any existing container with that name.
+
+> [!NOTE]
+> For developers: don't add `host_pid: true` to this app. It doesn't make `/sys` writable,
+> and it stops the app from starting with `s6-overlay-suexec: fatal: can only run as pid 1`,
+> because the base image's init has to be PID 1. Only the helper container needs the
+> host's PID namespace.
+
+## Troubleshooting
+
+**`Cannot reach the host Docker API`.** Protection mode is on. Turn it off on the app's
+**Info** tab and start the app again.
+
+**`Failed to start the 'cpu-governor-performance' sidecar container`.** The first start
+downloads the `alpine` image, so check that the host has internet access.
+
+**`No scaling_governor files visible`.** The host doesn't offer CPU frequency control.
+This is usual in a virtual machine, where the setting belongs to the computer running it.
+
+**The last log line shows a different governor from the target.** The host's driver
+doesn't support the one you chose. See [Options](#options).
+
+## Going back and removing the app
+
+The helper container outlives the app: stopping or uninstalling the app leaves the
+governor as it is. To go back to the host's default:
+
+1. Set `governor` to `powersave`, or whichever governor your host used before, and restart
+   the app.
+2. Check the log, then uninstall the app.
+3. Remove the `cpu-governor-performance` container, for example with the Portainer app.
+   Until you do, it applies the governor again each time the host starts.
+
+The app stores nothing except its one option.
+
 ## Installation
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to
 add this repository to Home Assistant, then install **CPU Performance
-Governor** from the app store. Leave `boot: auto` on so it self-starts on
-every host boot.
-
-## Notes & caveats
-
-- **This app is intentionally highly privileged** (`full_access`,
-  `docker_api`). That's inherent to changing a host-level kernel setting
-  from within a container. Install it only if you are comfortable with that.
-- **Do not add `host_pid: true` to this app.** It seems like it should
-  help the direct-write path, but it doesn't (a writable `/sys` needs real
-  `--privileged`, which remounts `/sys` read-write - sharing the host PID
-  namespace does nothing for that), and it actively **breaks boot**: this
-  app runs on the s6-overlay HA base image, whose init must be PID 1, and
-  sharing the host PID namespace makes that impossible. The symptom is the
-  container dying immediately with `s6-overlay-suexec: fatal: can only run
-  as pid 1`. The `--pid=host` the fix genuinely needs is applied to the
-  sidecar container instead, which is a plain Alpine image with no s6.
-- `docker_api: true` gives the app access to the **host Docker socket**.
-  The app only uses it to manage the single `cpu-governor-performance`
-  sidecar, but be aware that access is broad by nature.
-- The available governors depend on the host's cpufreq **driver**
-  (`intel_pstate` on the N100 exposes `performance` and `powersave`; the
-  generic `acpi-cpufreq`/`cpufreq_*` drivers also expose `ondemand` and
-  `conservative`). Setting an unsupported value will be rejected by the
-  kernel - check the log's `cpu0 scaling_governor now reads:` line to
-  confirm what actually took.
+Governor** from the app store.

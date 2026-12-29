@@ -13,7 +13,7 @@ configuration:
   terminal_theme:
     name: Terminal Theme
     description: >-
-      Color theme for the web terminal.
+      Colour theme for the web terminal.
       Choose 'dark' for dark backgrounds or 'light' for light backgrounds.
   working_directory:
     name: Working Directory

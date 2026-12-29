@@ -10,11 +10,11 @@ Sets the host CPU's [cpufreq scaling governor](https://www.kernel.org/doc/html/l
 ## Features
 
 - Applies the governor on start and again on every host boot
-- Tries a direct write first and falls back to a short-lived privileged helper container only when the host requires it
-- Cleans up after itself, so restarts and reinstalls never leave duplicate containers
+- Tries a direct write first and falls back to a small privileged helper container when the host requires it
+- Recreates that container on every start, so there is never more than one
 
 > [!NOTE]
-> Written for an Intel N100 Home Assistant OS host. It needs Docker API access, so read the documentation before installing.
+> Written for an Intel N100 Home Assistant OS host. It needs full access to the host and to Docker, with Protection mode off, so read the documentation before you install it.
 
 ## Documentation
 

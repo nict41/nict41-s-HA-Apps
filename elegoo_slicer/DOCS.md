@@ -105,12 +105,26 @@ slicer's command line with named presets and writes the G-code to `/share` or
 `http://beb500c8-elegoo-slicer:8100` (the hostname is on the app's Info
 tab). The port is not published, so nothing on your LAN can reach it.
 
+If `slice_api_token` is set, send it with every request as
+`Authorization: Bearer <token>`. Requests without it get `401`.
+
 | Request | Does |
 |---|---|
 | `GET /health` | Slicer and profile folders found, whether a slice is running |
 | `GET /presets?type=machine\|process\|filament[&contains=text]` | Preset names, your own first |
 | `GET /resolve?type=…&name=…` | One preset with everything it inherits merged in |
-| `POST /slice` | Slice a model (below). Blocks until done; one slice at a time, `409` while busy |
+| `POST /slice` | [Slice a model](#slicing-a-model). One at a time; `409` while busy |
+
+For example, to list your PLA presets from another app's terminal:
+
+```sh
+curl -H "Authorization: Bearer YOUR_TOKEN" \
+  "http://beb500c8-elegoo-slicer:8100/presets?type=filament&contains=PLA"
+```
+
+### Slicing a model
+
+Send `POST /slice` a JSON body like this:
 
 ```json
 {
@@ -125,14 +139,30 @@ tab). The port is not published, so nothing on your LAN can reach it.
 }
 ```
 
-`filaments` is one preset per slot, in order, and `colours` optionally one
-`#RRGGBB` each. Models are centred on the bed without being rotated; send
-`"arrange": false` to keep the model's own position, or
-`"allow_rotations": true` to let the slicer turn it for a better fit. `output` defaults to
-the model's path with `.gcode`, and has to end in `.gcode`. The reply carries the G-code
-path, print time, filament grams and layer count, plus the slicer's log tail.
+| Field | Required | Description |
+|---|---|---|
+| `model` | Yes | Path of the model, under `/share` or `/media`. |
+| `machine`, `process` | Yes | Preset names, as `GET /presets` lists them. |
+| `filaments` | Yes | One preset name per slot, in order. |
+| `output` | No | Where to write the G-code. Defaults to the model's path, ending in `.gcode`. An existing file is replaced. |
+| `bed_type` | No | The build plate, by the slicer's own name for it. |
+| `colours` | No | One `#RRGGBB` colour per filament. |
+| `overrides` | No | Settings to change for this slice, under `machine`, `process` or `filament`. |
+| `arrange` | No | `true` centres the model on the bed. `false` keeps its own position. Default `true`. |
+| `allow_rotations` | No | Let the slicer turn the model for a better fit. Default `false`. |
+| `orient` | No | Let the slicer choose which way up the model prints. Default `false`. |
+| `thumbnail` | No | Add a preview picture for the printer's screen. Default `true`. |
 
-**Presets.** Your own presets are read from `/share/elegoo_slicer/profiles`
+The reply comes when the slice finishes, so allow your client enough time: a slice may
+take up to 30 minutes before the API gives up with `504`. Check `ok` in the reply. It also has
+the G-code path (`gcode`), print time, filament weight and layer count (`stats`), and the
+end of the slicer's log (`log_tail`), which explains a failure.
+
+The working files of the last 10 slices stay in `/share/elegoo_slicer/jobs`.
+
+### Presets
+
+Your own presets are read from `/share/elegoo_slicer/profiles`
 first (copy the GUI's `user` folder there, as is) and then from the desktop's
 own user folder. Built-in presets come from the slicer itself. A preset you
 save is a diff against the built-in one it inherits from, and the API merges
@@ -151,7 +181,12 @@ service uploads to and prints on a Centauri Carbon 2:
 | `POST /printer/upload` | `{"gcode": "/share/.../part.gcode"}`; optional `name` for the file on the printer |
 | `POST /printer/delete` | `{"filename": "part.gcode"}` |
 | `POST /printer/home` | Home all axes (raises the bed into the camera's view); idle only, nozzle heater turned back off after |
-| `POST /printer/print` | Start a file already on the printer (below) |
+| `POST /printer/print` | [Start a print](#starting-a-print) of a file already on the printer |
+
+#### Starting a print
+
+> [!CAUTION]
+> This starts a real print. Make sure the build plate is clear and in place first.
 
 ```json
 {"filename": "part.gcode", "confirm": true, "plate": "textured",
@@ -159,7 +194,8 @@ service uploads to and prints on a Centauri Carbon 2:
 ```
 
 `slot_map` says which CANVAS tray feeds each filament the file uses (`t` is
-the slicer's filament index). `plate` is the side of the build plate in use.
+the slicer's filament index, starting at 0). `plate` is the side of the build plate in use,
+`textured` or `smooth`. `confirm` must be `true`.
 Timelapse and auto bed levelling are on unless `"timelapse": false` /
 `"bed_leveling": false`. The print is refused unless the printer is idle, the
 file is on it and every mapped tray is loaded, and the reply only comes once
@@ -194,7 +230,13 @@ connected under **Settings → System → Storage**, then restart the app.
 
 **The slicer can't find the printer.** Add it by IP address.
 
-**The slice API answers `409`.** Another slice is running. Try again when it finishes.
+**The slice API answers `409`.** Another slice is running, or the printer isn't idle. The
+`error` in the reply says which. Try again when it finishes.
+
+**The slice API answers `401`.** `slice_api_token` is set and the request didn't include it.
+
+**The API can't find one of your presets.** The name must match exactly. `GET /presets`
+lists the names it knows.
 
 ## Development
 
