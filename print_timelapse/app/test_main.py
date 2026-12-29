@@ -32,10 +32,22 @@ def _jpeg_bytes(color=(255, 0, 0)) -> bytes:
 _FRAME_JPEG = _jpeg_bytes()
 
 
+_REDIRECTS = {
+    "/moved.jpg": "/snapshot.jpg",
+    "/to-file.jpg": "file:///etc/hostname",
+    "/to-ftp.jpg": "ftp://127.0.0.1:1/snapshot.jpg",
+}
+
+
 class _ImageHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/missing.jpg":
             self.send_response(404)
+            self.end_headers()
+            return
+        if self.path in _REDIRECTS:
+            self.send_response(302)
+            self.send_header("Location", _REDIRECTS[self.path])
             self.end_headers()
             return
         self.send_response(200)
@@ -54,6 +66,7 @@ _image_server = HTTPServer(("127.0.0.1", 0), _ImageHandler)
 threading.Thread(target=_image_server.serve_forever, daemon=True).start()
 IMAGE_URL = f"http://127.0.0.1:{_image_server.server_port}/snapshot.jpg"
 MISSING_IMAGE_URL = f"http://127.0.0.1:{_image_server.server_port}/missing.jpg"
+IMAGE_SERVER = f"http://127.0.0.1:{_image_server.server_port}"
 
 
 @pytest.fixture(autouse=True)
@@ -601,3 +614,46 @@ def test_gallery_renders_finish_button_in_job_rows():
     html = client.get("/").text
     assert "job-finish" in html
     assert 'data-job-id="btnjob"' in html
+
+
+@pytest.mark.parametrize("scheme", ["file://", "FILE://", " file://", "file:"])
+def test_frame_refuses_local_files(tmp_path, scheme):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("secret")
+    resp = client.post(
+        "/frame",
+        data={"job_id": "jobfile", "percent": "10", "image_url": f"{scheme}{secret}"},
+    )
+    assert resp.status_code == 400
+    assert not (main.CURRENT_DIR / "jobfile").exists()
+
+
+@pytest.mark.parametrize("url", ["ftp://127.0.0.1/a.jpg", "data:image/jpeg;base64,AAAA", "/etc/hostname", ""])
+def test_frame_refuses_other_schemes(url):
+    resp = client.post("/frame", data={"job_id": "jobother", "percent": "10", "image_url": url})
+    assert resp.status_code in (400, 422)
+    assert not (main.CURRENT_DIR / "jobother").exists()
+
+
+@pytest.mark.parametrize("path", ["/to-file.jpg", "/to-ftp.jpg"])
+def test_frame_does_not_follow_a_redirect_off_the_web(path):
+    resp = client.post(
+        "/frame", data={"job_id": "jobredir", "percent": "10", "image_url": IMAGE_SERVER + path}
+    )
+    assert resp.status_code == 502
+    assert not (main.CURRENT_DIR / "jobredir").exists()
+
+
+def test_frame_still_follows_a_normal_redirect():
+    resp = client.post(
+        "/frame", data={"job_id": "jobmoved", "percent": "10", "image_url": IMAGE_SERVER + "/moved.jpg"}
+    )
+    assert resp.status_code == 200
+    assert (main.CURRENT_DIR / "jobmoved" / "frame_010.jpg").read_bytes() == _FRAME_JPEG
+
+
+def test_image_opener_has_no_file_handler(tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("secret")
+    with pytest.raises(main.urllib.error.URLError):
+        main._IMAGE_OPENER.open(secret.as_uri(), timeout=5)

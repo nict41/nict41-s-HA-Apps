@@ -1,5 +1,5 @@
 name: "3D Print Timelapse"
-version: "0.6.3"
+version: "0.6.4"
 slug: "print_timelapse"
 description: "Captures frame-by-frame 3D print timelapses and archives them as GIFs"
 url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/print_timelapse"
@@ -15,9 +15,9 @@ hassio_api: true
 panel_icon: mdi:camera-burst
 panel_title: "Print Timelapse"
 ports:
-  8099/tcp: 8099
+  8099/tcp: null
 ports_description:
-  8099/tcp: "Timelapse REST API (used by Home Assistant automations) and gallery"
+  8099/tcp: "Gallery and API without a login. Not needed for automations; leave it off unless something outside Home Assistant uses it"
 map:
   - media:rw
 options:

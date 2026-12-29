@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.4
+
+- Security: `/frame` now accepts only `http://` and `https://` image addresses. It also
+  accepted `file://`, so anyone who could reach the app could read files from inside it.
+- Security: port 8099 is off by default on new installs, because it has no login.
+- **If you already have the app installed, check the port yourself.** Home Assistant
+  keeps your current setting, so clear the port in the app's **Network** settings
+  unless something outside Home Assistant uses it. The sidebar and automations don't.
+
 ## 0.6.3
 
 - Fixed: finished prints now get their GIF straight away. The finish automation

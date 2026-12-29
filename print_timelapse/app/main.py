@@ -145,12 +145,34 @@ def _validate_job_id(job_id: str) -> str:
     return job_id
 
 
+def _http_only_opener() -> urllib.request.OpenerDirector:
+    # urlopen()'s default opener also handles file:, ftp: and data: URLs, which
+    # would let a caller of /frame read files from inside the container. This
+    # one has no handler for them, so a redirect can't reach them either.
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.UnknownHandler,
+        urllib.request.HTTPDefaultErrorHandler,
+        urllib.request.HTTPRedirectHandler,
+        urllib.request.HTTPErrorProcessor,
+        urllib.request.HTTPHandler,
+        urllib.request.HTTPSHandler,
+    ):
+        opener.add_handler(handler())
+    return opener
+
+
+_IMAGE_OPENER = _http_only_opener()
+
+
 def _fetch_image(url: str) -> bytes:
     # Home Assistant's rest_command can't upload local files, so the add-on
     # pulls the snapshot itself instead (e.g. from HA's unauthenticated
     # /local/ static file server) rather than receiving it as an upload.
+    if not url.strip().lower().startswith(("http://", "https://")):
+        raise HTTPException(400, "image_url must start with http:// or https://")
     try:
-        with urllib.request.urlopen(url, timeout=10) as resp:
+        with _IMAGE_OPENER.open(url, timeout=10) as resp:
             return resp.read()
     except (urllib.error.URLError, ValueError) as exc:
         raise HTTPException(502, f"could not fetch image from '{url}': {exc}")
