@@ -122,6 +122,9 @@ Change the entity IDs, and the `printing` and `completed` states, to match your 
     - trigger: state
       entity_id: sensor.printer_print_progress
   conditions:
+    - condition: state
+      entity_id: sensor.printer_print_status
+      state: "printing"
     - condition: template
       value_template: >-
         {{ trigger.to_state.state | int(0) != trigger.from_state.state | int(0) }}

@@ -362,6 +362,9 @@
         "      - trigger: state",
         "        entity_id: " + progress,
         "    condition:",
+        "      - condition: state",
+        "        entity_id: " + status,
+        '        state: "printing"',
         "      - condition: template",
         "        value_template: >-",
         "          {{ trigger.to_state.state | int(0) != trigger.from_state.state | int(0) }}",
@@ -384,7 +387,7 @@
         "    action:",
         "      - action: rest_command.timelapse_finish",
         "        data:",
-        "          job_id: \"{{ states." + status + ".last_changed.strftime('%Y%m%d_%H%M%S') }}\"",
+        "          job_id: \"{{ trigger.from_state.last_changed.strftime('%Y%m%d_%H%M%S') }}\"",
       ].join("\n");
     }
     {% endraw %}
