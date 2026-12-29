@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.5
+
+- Fixed: with **Delete captured frames after building the GIF** turned off, a finished
+  print no longer gets another GIF, labelled `cancelled`, every ten minutes.
+- New: the gallery lists finished prints whose frames you kept under **Kept frames**,
+  where you can delete the frames or build the GIF again.
+- If you already have kept frames, each of those prints gets one last `cancelled` GIF
+  after this update.
+
 ## 0.6.4
 
 - Security: `/frame` now accepts only `http://` and `https://` image addresses. It also

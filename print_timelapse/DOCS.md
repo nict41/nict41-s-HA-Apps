@@ -166,15 +166,14 @@ without a restart, and replaces the one in the Configuration tab.
 
 | Option | Default | Description |
 |---|---|---|
-| `cleanup_after_finish` | `true` | Delete a print's frames once its GIF is built. Leave this on; see below. |
+| `cleanup_after_finish` | `true` | Delete a print's frames once its GIF is built. Turn it off to keep them; see below. |
 | `gif_fps` | `8` | Frames per second (1-30). |
 | `gif_width` | `480` | Width of the GIF in pixels (160-1920). The height follows. |
 | `gif_export_path` | _(blank)_ | Folder under `/media` for a copy of every GIF. See [Copying GIFs to a network share](#copying-gifs-to-a-network-share). |
 
-> [!WARNING]
-> With `cleanup_after_finish` off, a finished print's frames look like an abandoned print.
-> From two hours later, the app builds another GIF from them every ten minutes until you
-> delete the capture from its **⋮** menu in the gallery.
+With `cleanup_after_finish` off, finished prints appear under **Kept frames** in the
+gallery. Their frames use space until you delete them from the print's **⋮** menu. The
+same menu can build the GIF again, for example after changing its size.
 
 ## Copying GIFs to a network share
 
@@ -239,7 +238,7 @@ System → Storage**. The app's log gives the reason.
 
 | Where | What |
 |---|---|
-| `/data/current/<job_id>/` | Frames of a print in progress |
+| `/data/current/<job_id>/` | Frames of a print in progress, or kept after it finished |
 | `/data/archive/` | Finished GIFs. The app never deletes them |
 | `/media/<gif_export_path>/` | Your copies, if you set one up |
 

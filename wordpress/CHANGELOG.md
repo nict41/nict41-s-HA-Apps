@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.11
+
+- Removed the `locale` option, which never did anything. Choose the site's language in
+  WordPress under **Settings → General → Site Language**. Your site isn't affected.
+
 ## 1.1.10
 
 - Security: PHP 8.3.38, from the wordpress:php8.3-apache image published 2026-12-17 (new digest pin). It fixes the 15 vulnerabilities in PHP's 17 December security release, five of them critical, including two in the Apache module this image uses.

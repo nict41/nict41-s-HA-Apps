@@ -78,7 +78,7 @@ work differently here:
 
 | Option | Default | Description |
 |---|---|---|
-| `log_level` | `info` | Reserved for how much detail the app logs. It has no effect in this version. |
+| `log_level` | `info` | How much the app writes to its log: `trace`, `debug`, `info`, `warning`, `error` or `fatal`. It covers the app's own messages and its web server. Glance itself has no log level, so its messages always appear. |
 
 ## Direct access
 

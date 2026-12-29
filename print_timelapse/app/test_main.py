@@ -608,6 +608,70 @@ def test_auto_finish_survives_ffmpeg_failure(monkeypatch):
     assert job_dir.exists()  # frames untouched since build failed before cleanup
 
 
+def _fake_ffmpeg(cmd, capture_output, text):
+    Path(cmd[-1]).write_bytes(b"GIF89a")
+
+    class _Ok:
+        returncode = 0
+        stderr = ""
+    return _Ok()
+
+
+def _age(job_dir: Path) -> None:
+    old = time.time() - main._STALE_THRESHOLD_SECONDS - 1
+    os.utime(job_dir, (old, old))
+
+
+def test_auto_finish_skips_finished_job_with_kept_frames(monkeypatch):
+    settings.set_many({"cleanup_after_finish": False})
+    monkeypatch.setattr(main.subprocess, "run", _fake_ffmpeg)
+    job_dir = _seed_job("keptj")
+    assert client.post("/finish", data={"job_id": "keptj"}).status_code == 200
+    _age(job_dir)
+
+    main._auto_finish_stale_jobs_once()
+
+    assert (job_dir / "frame_001.jpg").exists()
+    assert not list(main.ARCHIVE_DIR.glob("*_cancelled_*"))
+
+
+def test_auto_finish_builds_one_cancelled_gif_when_frames_are_kept(monkeypatch):
+    settings.set_many({"cleanup_after_finish": False})
+    monkeypatch.setattr(main.subprocess, "run", _fake_ffmpeg)
+    job_dir = _seed_job("cancelkept")
+    built = []
+    monkeypatch.setattr(main, "_export_gif", lambda path, name: built.append(name))
+    for _ in range(3):
+        _age(job_dir)
+        main._auto_finish_stale_jobs_once()
+
+    assert len(built) == 1
+
+
+def test_new_frame_reopens_finished_job(monkeypatch):
+    settings.set_many({"cleanup_after_finish": False})
+    monkeypatch.setattr(main.subprocess, "run", _fake_ffmpeg)
+    _seed_job("again")
+    client.post("/finish", data={"job_id": "again"})
+    assert client.get("/jobs").json()["jobs"] == []
+
+    client.post("/frame", data={"job_id": "again", "percent": "50", "image_url": IMAGE_URL})
+
+    assert [j["job_id"] for j in client.get("/jobs").json()["jobs"]] == ["again"]
+
+
+def test_gallery_lists_kept_frames_apart_from_running_jobs(monkeypatch):
+    settings.set_many({"cleanup_after_finish": False})
+    monkeypatch.setattr(main.subprocess, "run", _fake_ffmpeg)
+    assert "Kept frames" not in client.get("/").text
+    _seed_job("keptj")
+    client.post("/finish", data={"job_id": "keptj"})
+
+    html = client.get("/").text
+    assert "Kept frames" in html
+    assert "Build GIF again" in html
+
+
 def test_gallery_renders_finish_button_in_job_rows():
     client.post("/start", data={"job_id": "btnjob"})
     client.post("/frame", data={"job_id": "btnjob", "percent": "10", "image_url": IMAGE_URL})
