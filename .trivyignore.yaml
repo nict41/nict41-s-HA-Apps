@@ -1,0 +1,20 @@
+# Critical findings in bundled upstream files that can't be updated here. Each
+# one is limited to its file, so the same problem anywhere else still fails the
+# scan, and expires so that it gets looked at again.
+vulnerabilities:
+  - id: CVE-2026-27212
+    paths:
+      - opt/elegoo-slicer/resources/web/include/swiper/package.json
+      - opt/elegoo-slicer/resources/web/guide/swiper/package.json
+    expired_at: 2027-06-30
+    statement: >-
+      swiper 7.2.0 ships inside ElegooSlicer, for the slicer's own setup pages.
+      ElegooSlicer 1.5.3.5 is the latest release; only a new one can replace it.
+  - id: CVE-2025-68121
+    paths:
+      - opt/gods-eye-view/node_modules/@esbuild/linux-x64/bin/esbuild
+    expired_at: 2027-06-30
+    statement: >-
+      A TLS flaw in the Go library esbuild is built with. The app only uses
+      esbuild to compile its own files, not for TLS connections. Newer esbuild
+      releases can't compile the app with Vite 6 (see gods_eye_view/Dockerfile).
