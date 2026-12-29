@@ -8,7 +8,8 @@ name: Trivy
 # Findings appear under Security > Code scanning. A job fails, and GitHub
 # emails about the failed scheduled run, only for the cases worth acting on:
 #   - repository scan: a HIGH or CRITICAL vulnerability with a fix, or a secret
-#   - image scan:      a CRITICAL vulnerability with a fix
+#   - image scan:      a CRITICAL vulnerability with a fix, unless
+#                      .trivyignore.yaml explains why it can't be applied
 on:
   schedule:
     - cron: "23 4 * * 1"
@@ -113,10 +114,11 @@ jobs:
           df -h / | tail -1
 
       - uses: docker/setup-buildx-action@v4
-      - uses: crazy-max/ghaction-github-runtime@v4
 
-      # Built the way the Supervisor builds it on an amd64 machine. Layers
-      # come from the cache the Build workflow wrote; nothing is written back.
+      # Built the way the Supervisor builds it on an amd64 machine, and without
+      # the Build workflow's cache: a cached `apk upgrade` or `apt-get upgrade`
+      # layer holds old packages, so the scan would report fixes that a new
+      # install already gets.
       - name: Build ${{ matrix.app }} (amd64)
         run: |
           args=()
@@ -133,7 +135,6 @@ jobs:
             --build-arg BUILD_ARCH=amd64 \
             --build-arg "BUILD_VERSION=$(yq -r '.version' "${{ matrix.app }}/config.yaml")" \
             "${args[@]}" \
-            --cache-from "type=gha,scope=${{ matrix.app }}-amd64" \
             --load --tag "scan/${{ matrix.app }}:latest" \
             "${{ matrix.app }}"
 
@@ -145,18 +146,18 @@ jobs:
               "${TRIVY_IMAGE}" "$@"
           }
           image="scan/${{ matrix.app }}:latest"
-          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+          trivy image --ignorefile .trivyignore.yaml --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
             --format sarif --output trivy-image.sarif "${image}"
           {
             echo '## ${{ matrix.app }}: HIGH and CRITICAL with a fix available'
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
-          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+          trivy image --ignorefile .trivyignore.yaml --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
             --skip-db-update --format table "${image}" \
             | tee -a "${GITHUB_STEP_SUMMARY}"
           echo '```' >> "${GITHUB_STEP_SUMMARY}"
           # Only a fixable CRITICAL fails the job.
-          if ! trivy image --scanners vuln --severity CRITICAL --ignore-unfixed \
+          if ! trivy image --ignorefile .trivyignore.yaml --scanners vuln --severity CRITICAL --ignore-unfixed \
               --skip-db-update --exit-code 1 --quiet --format table "${image}" > /dev/null; then
             if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
               echo "::warning::A fixable CRITICAL here would fail the scheduled run."
