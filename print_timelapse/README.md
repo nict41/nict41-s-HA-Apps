@@ -13,7 +13,7 @@ Records a timelapse of every 3D print and keeps the finished GIFs in a gallery i
 
 - Works with any printer and camera that Home Assistant can see
 - One frame per percent of progress, so every timelapse is a similar length
-- A gallery to play, download and manage finished timelapses, and to watch the current one build up
+- A gallery to play and download finished timelapses, and to watch the current one build up
 - Optional automatic copy to a NAS share
 
 > [!NOTE]

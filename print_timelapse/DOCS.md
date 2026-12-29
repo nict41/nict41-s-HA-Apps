@@ -2,31 +2,43 @@
 
 ![3D Print Timelapse logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/print_timelapse/logo.png)
 
-Captures a frame-by-frame timelapse of each 3D print and compiles it into a
-GIF, with long-term storage of finished GIFs.
+Records a timelapse of each 3D print, one frame per percent of progress, and keeps the
+finished GIFs in a gallery in the Home Assistant sidebar.
 
-The app itself has no UI for capturing frames — it's a small REST API that
-your Home Assistant automations drive: one call to start a job, one call per
-progress step to add a frame, and one call to finish the job and build the
-GIF. The app's ingress panel (in your sidebar) only shows the gallery of
-finished GIFs.
+## Contents
+
+- [Requirements](#requirements)
+- [How it works](#how-it-works)
+- [Setup](#setup)
+- [Options](#options)
+- [Copying GIFs to a network share](#copying-gifs-to-a-network-share)
+- [The gallery](#the-gallery)
+- [API](#api)
+- [Troubleshooting](#troubleshooting)
+- [Storage, backups and removal](#storage-backups-and-removal)
+- [Installation](#installation)
+
+## Requirements
+
+- A printer in Home Assistant, with entities for its status and its progress in percent.
+- A camera in Home Assistant that can see the print.
+- Access to `configuration.yaml`, for example with the File editor app.
 
 ## How it works
 
-1. `POST /start` — call this when a print begins, with a unique `job_id`.
-2. `POST /frame` — call this once per integer percent of progress, with the
-   same `job_id`, the current `percent`, and an `image_url` pointing at a
-   snapshot image. The app fetches the image itself from that URL.
-3. `POST /finish` — call this when the print completes. The app assembles
-   every frame collected for that `job_id` into a GIF, archives it
-   permanently, and (optionally) exports a copy to a network share.
+Your automations tell the app what the printer is doing:
+
+1. **Start:** a new job begins, under a name you choose (`job_id`).
+2. **Frame:** each time the progress changes, the app downloads a snapshot from your
+   camera.
+3. **Finish:** the app builds a GIF from the job's frames and adds it to the gallery.
 
 ## Setup
 
 The in-app **Help** page (the **?** icon in the gallery header) walks
 through these steps with your own entity IDs filled in. The steps below do the same by
 hand. Either way, you add the `rest_command:` block in step 3 yourself, because Home
-Assistant only accepts it in YAML.
+Assistant only accepts it in YAML. The Help page can create the automations for you.
 
 ### 1. Find the app's internal hostname
 
@@ -39,28 +51,23 @@ beb500c8-print-timelapse
 
 If you installed it from your own fork, the first part is different.
 
-### 2. Make snapshot images reachable by URL
+### 2. Give the snapshots an address
 
-`POST /frame` doesn't accept a file upload — Home Assistant's `rest_command`
-can't upload local files, so the app fetches `image_url` itself instead.
-That means whatever image you want to use as a frame needs to already be
-reachable at a URL the app can fetch over the network.
-
-The simplest way to do this is to save your camera snapshot into Home
-Assistant's `www` folder (`/config/www/`), which HA serves unauthenticated
-at `/local/`. For example, saving a snapshot to
-`/config/www/print_progress.jpg` makes it available at:
+The app downloads each frame from a URL, because Home Assistant's `rest_command` can't send
+it a file. The simplest way is to save the camera's snapshot in Home Assistant's `www`
+folder, which Home Assistant serves without a login under `/local/`. For example,
+`/config/www/print_progress.jpg` becomes:
 
 ```text
 http://homeassistant:8123/local/print_progress.jpg
 ```
 
-— which is exactly the kind of URL you point `image_url` at. Use the
-[`camera.snapshot`](https://www.home-assistant.io/integrations/camera/#action-camerasnapshot)
-action (or your printer integration's equivalent) to write that file just
-before calling `/frame`. Re-using the same filename for every frame is
-fine — `/frame` fetches and stores its own copy as soon as it's called, so
-the file just needs to hold the *current* frame's image at call time.
+- If the `www` folder doesn't exist yet, create it and restart Home Assistant.
+- Every frame can use the same file name, because the app keeps its own copy.
+- Anyone who can reach your Home Assistant can open files under `/local/`, so your last
+  snapshot can be seen without signing in.
+- If Home Assistant itself uses HTTPS, this plain `http://` address won't work. Use an
+  address that opens in a browser without a certificate warning.
 
 ### 3. Set up the `rest_command`s
 
@@ -87,17 +94,15 @@ rest_command:
     content_type: "application/x-www-form-urlencoded"
 ```
 
-Restart Home Assistant (or reload the YAML configuration) after adding
-this, then call each action from an automation with `job_id` (and `percent`
+Restart Home Assistant after adding this for the first time. Then call each action from an automation with `job_id` (and `percent`
 for `timelapse_frame`) supplied as action data, e.g.
 `rest_command.timelapse_start` with `data: {job_id: "{{ job_id }}"}`.
 
 ### 4. Wire up automations
 
-The exact triggers depend on your printer integration (OctoPrint, Moonraker,
-Bambu Lab, etc.), but the shape is always the same: start a job when
-printing begins, snapshot + capture a frame on every progress change, and
-finish when the print completes.
+The triggers depend on your printer's integration, but the pattern is always the same:
+start when printing begins, add a frame each time the progress changes, and finish when the
+print is done.
 
 All three calls for a print must use the same `job_id`. The automations below use the
 time the print status changed to `printing`, so you don't need a helper to store it. The
@@ -153,63 +158,63 @@ Change the entity IDs, and the `printing` and `completed` states, to match your 
 If a print is paused and resumed, its status changes to `printing` again, so the rest is
 saved as a second timelapse.
 
+## Options
+
+Set these in the app's **Configuration** tab or on its own **Settings** page, the gear in
+the gallery. A value saved on the Settings page is used from the next finished timelapse,
+without a restart, and replaces the one in the Configuration tab.
+
+| Option | Default | Description |
+|---|---|---|
+| `cleanup_after_finish` | `true` | Delete a print's frames once its GIF is built. Leave this on; see below. |
+| `gif_fps` | `8` | Frames per second (1-30). |
+| `gif_width` | `480` | Width of the GIF in pixels (160-1920). The height follows. |
+| `gif_export_path` | _(blank)_ | Folder under `/media` for a copy of every GIF. See [Copying GIFs to a network share](#copying-gifs-to-a-network-share). |
+
+> [!WARNING]
+> With `cleanup_after_finish` off, a finished print's frames look like an abandoned print.
+> From two hours later, the app builds another GIF from them every ten minutes until you
+> delete the capture from its **⋮** menu in the gallery.
+
+## Copying GIFs to a network share
+
+GIFs are kept in the app's own storage. To have a copy on a NAS as well:
+
+1. Add the share under **Settings → System → Storage → Add network storage**, with
+   **Media** as its usage. It then appears as `/media/<share name>`.
+2. Set `gif_export_path` to a folder on it, without `/media/`. For example:
+   `nas1/3D print timelapses`.
+
 ## The gallery
 
 The panel in your sidebar shows every finished GIF as a still picture. Press **play** to
 animate one. Click the **Archive** heading to collapse the section.
 
 While a print is being captured, **Capturing now** shows its latest frame and progress.
-If a capture is stuck there, for example after a cancelled print, delete it from its
-**⋮** menu. That never touches finished GIFs. A capture with no new frames for two hours
+If a capture is stuck there, for example after a cancelled print, use its **⋮** menu to
+delete it, or to finish it and keep the GIF. Neither touches finished GIFs. A capture with no new frames for two hours
 is finished automatically, with `cancelled` in its name.
 
 ## API
 
-| Method | Path      | Form fields                              |
-|--------|-----------|--------------------------------------------|
-| POST   | `/start`  | `job_id`                                   |
-| POST   | `/frame`  | `job_id`, `percent` (0-100), `image_url`   |
-| POST   | `/finish` | `job_id`                                   |
-| GET    | `/gifs`   | —                                           |
+| Method | Path | Form fields | What it does |
+|---|---|---|---|
+| POST | `/start` | `job_id` | Starts a job. An unfinished job with the same name is cleared. |
+| POST | `/frame` | `job_id`, `percent` (0-100), `image_url` | Adds a frame. A second frame for the same percent replaces the first. |
+| POST | `/finish` | `job_id` | Builds the GIF. |
+| GET | `/gifs` | | Lists the finished GIFs. |
+| GET | `/jobs` | | Lists the captures in progress. |
+| POST | `/jobs/delete` | `job_id` | Deletes a capture in progress. |
 
-## Options
+A `job_id` can have letters, digits, `_` and `-`, up to 128 characters.
 
-These can be set either in the app **Configuration** tab (the values
-below are the defaults) or, more conveniently, from the **Settings** page
-inside the app itself (the gear icon in the gallery header). In-app changes
-take effect on the next finished timelapse with no app restart, and
-override the matching option below while set.
+`/finish` returns the GIF's name, and `exported_to`: where the copy was saved, or `null` if
+copying is off or failed.
 
-| Option | Default | Description |
-|---|---|---|
-| `cleanup_after_finish` | `true` | Delete a job's frame images once its GIF has been built. |
-| `gif_fps` | `8` | Frame rate of the assembled GIF. |
-| `gif_width` | `480` | GIF width in pixels (height scales to match). |
-| `gif_export_path` | _(blank)_ | Also copy every finished GIF to `/media/<gif_export_path>`. See [Configuring GIF export](#configuring-gif-export). |
-
-## Configuring GIF export
-
-By default, finished GIFs are only kept in the app's own permanent storage
-(`/data/archive/`). Setting `gif_export_path` additionally copies every
-finished GIF out to `/media/<gif_export_path>` — handy for sending them
-straight to a NAS share instead of having to dig them out of the app's
-storage manually.
-
-To use it:
-
-1. Map a network share under Home Assistant's
-   **Settings → System → Storage → Add network storage**, with usage set
-   to *Media*. This makes it appear under `/media/<share name>` to apps
-   that request media access (this app already does, no extra setup
-   needed there).
-2. Set `gif_export_path` to the path under `/media` you want GIFs copied
-   to, e.g. `NAS1/Photos and Videos/3D Print Timelapses`.
-3. Leave it blank (the default) to disable export — GIFs then only live in
-   the app's own permanent storage.
-
-`POST /finish`'s response includes `exported_to`: the absolute export path
-on success, or `null` if export is disabled or the copy failed (check the
-app's logs for the reason).
+> [!WARNING]
+> The app has no login on port 8099. Anyone on your network can open the gallery, change its
+> settings and use the API there. The automations above don't need that port, so clear it
+> in the app's **Network** settings. The sidebar keeps working.
 
 ## Troubleshooting
 
@@ -223,18 +228,23 @@ browser to check it.
 **The action `rest_command.timelapse_start` doesn't exist.** Restart Home Assistant after
 adding the `rest_command:` block for the first time.
 
-**The export to `/media` is missing.** Check the share is connected under **Settings →
+**A GIF has `cancelled` in its name.** No frame arrived for two hours, so the app finished
+it. The print was cancelled, or the finish automation didn't run.
+
+**The copy in `/media` is missing.** Check the share is connected under **Settings →
 System → Storage**. The app's log gives the reason.
 
-## Storage
+## Storage, backups and removal
 
-- `/data/current/<job_id>/` — frames for an in-progress print.
-- `/data/archive/` — finished GIFs, kept until you delete them.
-- `/media/<gif_export_path>/` — optional extra copy of finished GIFs, if
-  `gif_export_path` is set.
+| Where | What |
+|---|---|
+| `/data/current/<job_id>/` | Frames of a print in progress |
+| `/data/archive/` | Finished GIFs. The app never deletes them |
+| `/media/<gif_export_path>/` | Your copies, if you set one up |
 
-Everything in `/data` is included in the app's backups, and is deleted if you
-uninstall the app. The copies in `/media` stay.
+The first two are in the app's backups, and are deleted if you uninstall it. The copies in
+`/media` stay. After uninstalling, also delete the automations and the `rest_command:`
+block.
 
 ## Installation
 

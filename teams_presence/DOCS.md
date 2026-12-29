@@ -1,13 +1,35 @@
 # Teams Presence
 
-Shows your Microsoft Teams status in Home Assistant, including incoming calls, without an Azure app registration. It works even where your company won't approve one.
+![Teams Presence logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/teams_presence/logo.png)
 
-Nothing is installed on your work PC, and no tokens or app IDs are borrowed. The app simply keeps Teams web open, signed in as you, the same as you could on a personal computer, and reads what it shows.
+Shows your Microsoft Teams status in Home Assistant, including incoming calls. It needs no
+Azure app registration, and nothing is installed on your work PC.
 
-## Before you start
+The app keeps Teams web open in its own browser, signed in as you, and reads what it shows.
+
+> [!IMPORTANT]
+> The app stays signed in to your work account from your home. Check that your employer's
+> rules allow that before you use it.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [Entities](#entities)
+- [Example automation](#example-automation)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Privacy and safety](#privacy-and-safety)
+- [Limits](#limits)
+- [Backups and removal](#backups-and-removal)
+- [Installation](#installation)
+
+## Requirements
 
 - Signing in to teams.microsoft.com must work from a **personal** device. If your company blocks unmanaged devices, it will be blocked here too. Try it in a browser on your own phone or laptop first.
 - You need an MQTT broker (the Mosquitto broker app) and the MQTT integration. The entities are created through MQTT discovery.
+- About 300–500 MB of free memory.
 
 ## Setup
 
@@ -15,6 +37,17 @@ Nothing is installed on your work PC, and no tokens or app IDs are borrowed. The
 2. Open the app's page: **Settings → Apps → Teams Presence → Open web UI**. To get a sidebar entry instead, turn on **Show in sidebar** on that screen. The page shows the app's browser live.
 3. Sign in to your work account, complete MFA, and choose **Yes** on "Stay signed in?".
 4. When Teams has loaded, the bar at the top of the page shows your status. You can close the page; the app keeps running.
+
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `teams_url` | `https://teams.microsoft.com/v2/` | Page the browser opens |
+| `poll_seconds` | `2` | Seconds between readings of the page (2-300) |
+| `reload_hours` | `1` | Hours between reloads of the Teams page, which keep the status fresh (0-168, 0 = never). Never while you are signing in |
+| `debug` | `false` | Log the labels found on the profile control each time they change |
+
+Restart the app after changing an option.
 
 ## Entities
 
@@ -27,6 +60,41 @@ Nothing is installed on your work PC, and no tokens or app IDs are borrowed. The
 | `binary_sensor.teams_signed_in` | Off when the sign-in has lapsed and you need to sign in again |
 
 All entities go **unavailable** while the app is stopped. Treat that as "unknown", not as "off".
+
+## Example automation
+
+This turns a light red while you are in a call, and off afterwards:
+
+```yaml
+alias: Red light during Teams calls
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.teams_in_call
+    to: "on"
+    id: call
+  - trigger: state
+    entity_id: binary_sensor.teams_in_call
+    from: "on"
+    to: "off"
+    id: free
+actions:
+  - if:
+      - condition: trigger
+        id: call
+    then:
+      - action: light.turn_on
+        target:
+          entity_id: light.office_door
+        data:
+          color_name: red
+    else:
+      - action: light.turn_off
+        target:
+          entity_id: light.office_door
+```
+
+An automation on `binary_sensor.teams_signed_in` turning `off` can tell you when to sign in
+again.
 
 ## How it works
 
@@ -100,15 +168,6 @@ If the browser is on a Microsoft sign-in page (login.microsoftonline.com and sim
 | `teams_presence/availability` | `online` / `offline`. The broker sets `offline` if the app stops (last will) |
 | `homeassistant/<component>/teams_presence/<entity>/config` | Discovery for the five entities, sent again when Home Assistant restarts |
 
-## Options
-
-| Option | Default | Meaning |
-|---|---|---|
-| `teams_url` | `https://teams.microsoft.com/v2/` | Page the browser opens |
-| `poll_seconds` | 2 | How often the page is read |
-| `reload_hours` | 1 | Reload Teams this often to keep the status fresh (0 = never). Never while you are signing in |
-| `debug` | false | Log the labels found on the profile control each time they change |
-
 ## Troubleshooting
 
 - **Status stays `Unknown` while signed in:** Teams has changed how it labels the profile picture. The log shows `No status found in labels: [...]`; those labels are what the parser needs to match.
@@ -129,4 +188,17 @@ If the browser is on a Microsoft sign-in page (login.microsoftonline.com and sim
 
 - Everything is read from how Teams web **draws** it, not from a Microsoft API. A Teams update can change those labels. The affected entity then shows `Unknown` or stops detecting, and the log shows what the app found so it can be fixed.
 - Your company decides how long a sign-in lasts. When it lapses, `binary_sensor.teams_signed_in` turns off and you sign in again from the app's page.
-- Uses about 300–500 MB of memory while running.
+
+## Backups and removal
+
+The app's backups hold its options but not your sign-in, so you sign in again after
+restoring one.
+
+Uninstalling the app deletes the browser and its sign-in. To end the session on Microsoft's
+side too, sign out of Teams on the app's page first. The entities stay, as unavailable;
+delete the **Microsoft Teams** device under **Settings → Devices & services → MQTT**.
+
+## Installation
+
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **Teams Presence** from the app store.
