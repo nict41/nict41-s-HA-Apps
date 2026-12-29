@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 1.0.4
 
 - Dependency updates: jinja2 3.1.6 (security fixes), httpx 0.28.1.

@@ -1,3 +1,7 @@
+## 0.16.4
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 0.16.3
 
 - Dependency updates: jinja2 3.1.6 (security fixes), APScheduler 3.11.3.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 1.6.1
 
 - **`clock_host` and `clock_mqtt_id` now start empty** instead of holding an example clock's details, so a new install no longer tries to reach a clock that isn't there. Set both on the **Configuration** tab. If you never saved that tab, check it after updating: values that were only defaults are now blank.

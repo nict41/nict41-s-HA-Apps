@@ -120,8 +120,15 @@ function recordFailure(ip) {
   }
 }
 
+/**
+ * The address nginx saw. nginx appends it to whatever X-Forwarded-For the
+ * client sent, so only the last entry can be trusted: reading the first would
+ * let anyone dodge the lockout by inventing a new address for every guess.
+ * Behind a tunnel or reverse proxy this is the proxy's own address, so all of
+ * its visitors share one lockout.
+ */
 const clientIp = (req) =>
-  String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+  String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()
   || req.socket.remoteAddress
   || 'unknown';
 

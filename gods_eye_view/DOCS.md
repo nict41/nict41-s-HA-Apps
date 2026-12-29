@@ -107,7 +107,8 @@ set `auth_username` and `auth_password`.
 
 - Sessions last `auth_session_days`. Changing the username or password signs everyone out.
 - After five wrong attempts from one address, it has to wait: a minute at first, and up to
-  15 minutes.
+  15 minutes. Behind a tunnel or reverse proxy, everyone who comes through it counts as one
+  address, so wrong guesses by a stranger can make you wait too.
 - The sidebar never asks for this login.
 
 To use it away from home, put a tunnel or a reverse proxy with HTTPS in front of port

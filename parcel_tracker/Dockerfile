@@ -1,7 +1,8 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/base:3.23
 FROM ${BUILD_FROM}
 
-RUN apk add --no-cache \
+# Pick up security fixes the distribution has published since the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache \
         python3 \
         py3-pip
 

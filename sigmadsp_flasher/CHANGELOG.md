@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 0.1.0
 
 Initial release.

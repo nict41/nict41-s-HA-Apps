@@ -5,7 +5,8 @@ FROM ${BUILD_FROM}
 # Supervisor (see README), so it falls back to managing a genuinely
 # --privileged --pid=host sidecar container via the host Docker API. That
 # needs the docker client. bashio is already provided by the HA base image.
-RUN apk add --no-cache docker-cli
+# Pick up security fixes the distribution has published since the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli
 
 COPY rootfs /
 

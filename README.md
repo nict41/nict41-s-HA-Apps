@@ -119,5 +119,5 @@ opening an issue. To help with code or docs, see
 ## License
 
 Released under the [MIT License](LICENSE), except where a folder carries
-its own license (for example [`claude_code`](claude_code/LICENSE)). Apps
-that package another project keep that project's license for its code.
+its own licence (for example [`claude_code`](claude_code/LICENSE)). Apps
+that package another project keep that project's licence for its code.

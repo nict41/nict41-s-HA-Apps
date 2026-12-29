@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 0.3.1
 
 - Fix the LAN reader not starting: kiwix-serve refuses `--address 0.0.0.0`,

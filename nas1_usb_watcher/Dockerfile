@@ -4,7 +4,8 @@ FROM ${BUILD_FROM}
 # mosquitto-clients provides mosquitto_pub, used to publish the MQTT
 # discovery config and state/attributes. bashio (for reading options and the
 # Supervisor-injected MQTT service) is already provided by the HA base image.
-RUN apk add --no-cache mosquitto-clients
+# Pick up security fixes the distribution has published since the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache mosquitto-clients
 
 COPY rootfs /
 
