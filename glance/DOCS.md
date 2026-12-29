@@ -2,43 +2,39 @@
 
 ![Glance logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/glance/logo.png)
 
-A self-hosted dashboard that puts all your feeds in one place, running as a
-Home Assistant app.
+[Glance](https://github.com/glanceapp/glance) is a self-hosted dashboard that puts your
+feeds in one place: RSS, weather, bookmarks, calendars, Hacker News, stocks, Twitch,
+YouTube, Reddit and more. This app runs it in the Home Assistant sidebar.
 
-[Glance](https://github.com/glanceapp/glance) supports RSS feeds, weather,
-bookmarks, calendars, Hacker News, stocks, Twitch, YouTube, Reddit, and many
-more widget types.
+## Contents
 
-## Configuration
+- [Setup](#setup)
+- [Editing the dashboard](#editing-the-dashboard)
+- [Options](#options)
+- [Direct access](#direct-access)
+- [Troubleshooting](#troubleshooting)
+- [Backups and removal](#backups-and-removal)
+- [Installation](#installation)
 
-On first start the app creates a default `glance.yml` configuration file.
-You can edit this file to customise your dashboard.
+## Setup
 
-### Finding the configuration file
+1. Start the app and open **Glance** in the sidebar. It shows a sample dashboard with a
+   calendar, New York weather, news feeds, clocks and markets.
+2. Open `glance/glance.yml` in your Home Assistant configuration folder. The app creates
+   it on first start.
+3. Change it to suit you, then restart the app.
 
-The configuration file lives in your main HA config folder alongside
-`configuration.yaml`. You can access it through:
+| Where you edit from | Path |
+|---|---|
+| File editor app | `glance/glance.yml` |
+| Samba share | `config/glance/glance.yml` |
+| Terminal & SSH app | `/config/glance/glance.yml` |
 
-- **File Editor app** — open `glance/glance.yml` from the root of your config
-- **Samba share** — the file is at `config/glance/glance.yml`
-- **SSH** — the file is at `/config/glance/glance.yml`
+## Editing the dashboard
 
-### Configuration reference
-
-Refer to the upstream Glance documentation for the full list of widgets and
-options:
-
-<https://github.com/glanceapp/glance/blob/main/docs/configuration.md>
-
-### Environment variable substitution
-
-Glance supports `${VAR_NAME}` syntax in its configuration file. The app
-automatically sets `GLANCE_BASE_URL` for ingress support. You can reference
-any other environment variable in your configuration.
-
-### Example
-
-A page with a calendar, the weather and an RSS feed:
+The [Glance configuration reference](https://github.com/glanceapp/glance/blob/v0.8.8/docs/configuration.md)
+lists every widget and its settings. This example has a calendar, the weather, an RSS feed
+and a colour theme:
 
 ```yaml
 pages:
@@ -55,33 +51,60 @@ pages:
             title: Home Assistant
             feeds:
               - url: https://www.home-assistant.io/atom.xml
+
+theme:
+  background-color: 50 1 6
+  primary-color: 24 97 58
 ```
+
+### Differences from standalone Glance
+
+The app builds the file Glance reads from yours, so a few things in the Glance reference
+work differently here:
+
+- **Keep `pages:` first.** The app uses everything from the `pages:` line to the end of
+  the file and ignores anything above it. Put `theme:`, `branding:` and other top-level
+  settings below your pages.
+- **Leave out `server:`.** The app sets the port and base URL itself. A second `server:`
+  section stops Glance from starting.
+- **Use full paths with `$include`.** For a file beside `glance.yml`, write
+  `$include: /config/glance/news.yml`.
+- **Environment variables aren't available.** Home Assistant has no way to set them for
+  an app, so put values such as API keys directly in the file.
+- **Restart the app after each edit.** Glance's automatic reload doesn't see changes to
+  your file.
 
 ## Options
 
 | Option | Default | Description |
 |---|---|---|
-| `log_level` | `info` | App log verbosity. One of `trace`, `debug`, `info`, `warning`, `error`, `fatal`. |
+| `log_level` | `info` | How much detail the app logs: `trace`, `debug`, `info`, `warning`, `error` or `fatal`. |
 
-## Ingress
+## Direct access
 
-The app supports Home Assistant ingress, which means it appears in your
-sidebar and you can access it without exposing any ports. This is enabled by
-default.
+The sidebar needs no port. To open Glance at its own address as well, for example on a
+wall tablet, give port `8099` a number under **Configuration → Network**, then restart the
+app and browse to `http://<your Home Assistant address>:<port>`.
 
-If you prefer direct access, you can map port 8099 to a host port in the
-app's network configuration.
-
-## Updating the dashboard
-
-After editing `glance/glance.yml`, restart the Glance app to apply changes.
+> [!WARNING]
+> Direct access has no login, so anyone on your network can see the dashboard. Don't
+> forward the port to the internet.
 
 ## Troubleshooting
 
-**The app stops after an edit.** The configuration probably has a mistake. Check the log.
-YAML is strict about indentation, so use spaces rather than tabs.
+**The app stops after an edit.** The configuration has a mistake. The log names it. YAML
+is strict about indentation, so use spaces rather than tabs.
+
+**The sample dashboard is back.** The app couldn't find a line starting with `pages:` in
+your file. It must not be indented.
+
+**A theme or other setting has no effect.** Move it below `pages:`. See
+[Differences from standalone Glance](#differences-from-standalone-glance).
 
 **A change doesn't show.** Restart the app, then reload the page.
+
+**One widget shows an error.** Glance fetches each widget from the internet itself, so
+check that the feed or service works from another device.
 
 ## Backups and removal
 
