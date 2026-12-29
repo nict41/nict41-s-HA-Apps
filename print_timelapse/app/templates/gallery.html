@@ -331,6 +331,28 @@
       {% endfor %}
     </div>
 
+    {% if kept_jobs %}
+    <div class="section-head"><h2>Kept frames</h2><span class="section-count">{{ kept_jobs|length }}</span></div>
+    <div id="kept-jobs">
+      {% for job in kept_jobs %}
+      <div class="job">
+        <span class="job-thumb"><img src="jobs/{{ job.job_id }}/frame?f={{ job.latest_frame }}" alt="" /></span>
+        <div class="job-main">
+          <div class="job-title">{{ job.job_id }}</div>
+          <div class="job-meta">{{ job.frames }} frame{{ '' if job.frames == 1 else 's' }} &middot; finished <time data-iso="{{ job.updated }}">{{ job.updated }}</time></div>
+        </div>
+        <div class="kebab" data-kebab>
+          <button type="button" class="kebab-toggle" aria-label="More actions" aria-haspopup="true" aria-expanded="false"><svg aria-hidden="true"><use href="#i-dots"/></svg></button>
+          <div class="kebab-menu" role="menu" hidden>
+            <button type="button" class="kebab-item job-finish" role="menuitem" data-job-id="{{ job.job_id }}"><svg aria-hidden="true"><use href="#i-check"/></svg>Build GIF again</button>
+            <button type="button" class="kebab-item kebab-item-danger job-delete" role="menuitem" data-job-id="{{ job.job_id }}"><svg aria-hidden="true"><use href="#i-trash"/></svg>Delete frames</button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     <div class="section" id="archive-section">
       <div class="section-head" role="button" tabindex="0" aria-controls="archive-section"><span class="section-chevron" aria-hidden="true"><svg><use href="#i-chevron"/></svg></span><h2>Archive</h2><span class="section-count">{{ gifs|length }}</span></div>
       {% if not gifs %}
@@ -570,13 +592,19 @@
       formatAll(jobsEl);
     }
 
+    // Finished jobs whose frames were kept. Not polled: only a reload changes them.
+    var keptEl = document.getElementById("kept-jobs");
+    var jobLists = keptEl ? [jobsEl, keptEl] : [jobsEl];
+
     function closeJobMenus() {
-      jobsEl.querySelectorAll(".kebab-menu").forEach(function (m) { m.hidden = true; });
-      jobsEl.querySelectorAll(".kebab-toggle").forEach(function (t) { t.setAttribute("aria-expanded", "false"); });
+      jobLists.forEach(function (list) {
+        list.querySelectorAll(".kebab-menu").forEach(function (m) { m.hidden = true; });
+        list.querySelectorAll(".kebab-toggle").forEach(function (t) { t.setAttribute("aria-expanded", "false"); });
+      });
     }
 
     // Delegated so it survives job-row re-renders.
-    jobsEl.addEventListener("click", function (e) {
+    function onJobClick(e) {
       var toggle = e.target.closest(".kebab-toggle");
       if (toggle) {
         e.stopPropagation();
@@ -610,10 +638,14 @@
         // Deleting the last job shouldn't trigger the "capture finished" reload.
         suppressReload = true;
         fetch("jobs/delete", { method: "POST", body: body })
-          .then(function () { lastJobsKey = null; pollJobs(); })
+          .then(function () {
+            if (keptEl && keptEl.contains(del)) { window.location.reload(); return; }
+            lastJobsKey = null; pollJobs();
+          })
           .catch(function () {});
       }
-    });
+    }
+    jobLists.forEach(function (list) { list.addEventListener("click", onJobClick); });
     document.addEventListener("click", closeJobMenus);
 
     function pollJobs() {

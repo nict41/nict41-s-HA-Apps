@@ -23,10 +23,6 @@ configuration:
     name: Table prefix
     description: >-
       Prefix used for WordPress's database tables. Don't change it once the site exists.
-  locale:
-    name: Locale
-    description: >-
-      Has no effect in this version. Choose the language in WordPress itself.
   debug:
     name: Debug mode
     description: Enable WordPress's WP_DEBUG mode.

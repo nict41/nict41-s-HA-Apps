@@ -64,11 +64,6 @@ if bashio::config.true 'debug'; then
     export WORDPRESS_DEBUG=1
 fi
 
-if bashio::config.has_value 'locale'; then
-    WORDPRESS_LOCALE=$(bashio::config 'locale')
-    export WORDPRESS_LOCALE
-fi
-
 if bashio::config.has_value 'config_extra'; then
     WORDPRESS_CONFIG_EXTRA=$(bashio::config 'config_extra')
     export WORDPRESS_CONFIG_EXTRA

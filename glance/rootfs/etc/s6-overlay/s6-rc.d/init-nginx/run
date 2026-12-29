@@ -1,5 +1,21 @@
 #!/command/with-contenv bashio
 
+# ── Log level ──────────────────────────────────────────────────────────────────
+# bashio and nginx number and name their levels differently. LOG_LEVEL in the
+# container environment is what bashio starts from in every other service script.
+LOG_LEVEL_NAME="$(bashio::config 'log_level' 'info')"
+case "${LOG_LEVEL_NAME}" in
+    trace)   LOG_LEVEL=7; NGINX_LEVEL=debug ;;
+    debug)   LOG_LEVEL=6; NGINX_LEVEL=debug ;;
+    warning) LOG_LEVEL=3; NGINX_LEVEL=warn ;;
+    error)   LOG_LEVEL=2; NGINX_LEVEL=error ;;
+    fatal)   LOG_LEVEL=1; NGINX_LEVEL=crit ;;
+    *)       LOG_LEVEL_NAME=info; LOG_LEVEL=5; NGINX_LEVEL=warn ;;
+esac
+bashio::log.level "${LOG_LEVEL_NAME}"
+printf '%s' "${LOG_LEVEL}" > /run/s6/container_environment/LOG_LEVEL
+sed -i "s/^error_log stderr .*;/error_log stderr ${NGINX_LEVEL};/" /etc/nginx/nginx.conf
+
 # Ensure runtime dirs exist
 mkdir -p /etc/nginx/servers /run/glance /config/glance
 

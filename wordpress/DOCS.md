@@ -37,11 +37,13 @@ To use another port, change it in the app's **Network** settings.
 | `db_user` | `wordpress` | Database user. |
 | `db_password` | _(blank)_ | Password for that user. Required with an external database. Blank with the built-in one means the app makes its own, kept in `/data/.db_password`. |
 | `table_prefix` | `wp_` | Start of every WordPress table's name. |
-| `locale` | _(blank)_ | Has no effect in this version. Choose the language in WordPress's setup, or later under **Settings → General → Site Language**. |
 | `debug` | `false` | Turn on WordPress's debug mode (`WP_DEBUG`). |
 | `config_extra` | _(blank)_ | PHP added to `wp-config.php`, for example `define('WP_MEMORY_LIMIT', '256M');`. A mistake here can stop the site from loading. |
 
 Restart the app after changing an option.
+
+The site's language isn't an option here. Choose it in WordPress's setup, or later under
+**Settings → General → Site Language**.
 
 > [!WARNING]
 > Don't change `db_name` or `table_prefix` once the site exists. WordPress would look for

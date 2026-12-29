@@ -80,7 +80,15 @@ def _build_gif(job_dir: Path, gif_name: str) -> str | None:
     exported_to = _export_gif(gif_path, gif_name)
     if settings.get_bool("cleanup_after_finish"):
         shutil.rmtree(job_dir, ignore_errors=True)
+    else:
+        # The frames stay, so record that this job is done. Without this it
+        # looks like an abandoned print to _auto_finish_stale_jobs_once().
+        (job_dir / _FINISHED_MARKER).touch()
     return exported_to
+
+
+# In a job directory: its GIF has been built, and its frames were kept.
+_FINISHED_MARKER = ".finished"
 
 
 _STALE_THRESHOLD_SECONDS = 7200   # 2 hours of no new frames → treat as cancelled
@@ -95,6 +103,8 @@ def _auto_finish_stale_jobs_once() -> None:
         if not job_dir.is_dir() or not JOB_ID_RE.match(job_dir.name):
             continue
         if not list(job_dir.glob("frame_*.jpg")):
+            continue
+        if (job_dir / _FINISHED_MARKER).exists():
             continue
         age = now - job_dir.stat().st_mtime
         if age < _STALE_THRESHOLD_SECONDS:
@@ -221,9 +231,10 @@ def _gif_records():
     return records
 
 
-def _job_records():
+def _job_records(finished: bool = False):
     """Capture jobs currently in progress - one per directory under
-    `current/` that has at least one frame. `percent` is the highest frame
+    `current/` that has at least one frame. With `finished`, the jobs that are
+    done but whose frames were kept (cleanup_after_finish off) instead. `percent` is the highest frame
     number seen so far (frames are named by zero-padded percent)."""
     records = []
     for job_dir in sorted(CURRENT_DIR.glob("*"), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -231,6 +242,8 @@ def _job_records():
             continue
         frames = sorted(job_dir.glob("frame_*.jpg"))
         if not frames:
+            continue
+        if (job_dir / _FINISHED_MARKER).exists() != finished:
             continue
         match = _FRAME_RE.search(frames[-1].name)
         percent = int(match.group(1)) if match else 0
@@ -279,6 +292,8 @@ async def add_frame(
     # overwrite (natural dedupe), and lexical sort order matches frame order.
     filename = f"frame_{percent:03d}.jpg"
     (job_dir / filename).write_bytes(contents)
+    # A new frame means the capture is running again.
+    (job_dir / _FINISHED_MARKER).unlink(missing_ok=True)
 
     return {"status": "ok", "job_id": job_id, "filename": filename}
 
@@ -355,6 +370,7 @@ async def gallery(request: Request):
     context = {
         "gifs": gifs,
         "jobs": _job_records(),
+        "kept_jobs": _job_records(finished=True),
         "total_bytes": sum(g["size_bytes"] for g in gifs),
         "latest": gifs[0]["created"] if gifs else None,
     }
