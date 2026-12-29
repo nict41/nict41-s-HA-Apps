@@ -21,10 +21,12 @@ configuration:
       server; leave empty with the built-in database to auto-generate one.
   table_prefix:
     name: Table prefix
-    description: Prefix used for WordPress's database tables.
+    description: >-
+      Prefix used for WordPress's database tables. Don't change it once the site exists.
   locale:
     name: Locale
-    description: WordPress locale to install (e.g. de_DE). Leave empty for English.
+    description: >-
+      Has no effect in this version. Choose the language in WordPress itself.
   debug:
     name: Debug mode
     description: Enable WordPress's WP_DEBUG mode.

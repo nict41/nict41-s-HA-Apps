@@ -14,7 +14,7 @@ Self-hosted WordPress built on the official [docker-library/wordpress](https://g
 
 - Works with no configuration: the database and user are created on first start
 - Daily compressed database dumps alongside Home Assistant's own backups
-- Optional external MySQL/MariaDB, locale, debug mode and extra `wp-config.php` settings
+- Optional external MySQL/MariaDB, debug mode and extra `wp-config.php` settings
 
 ## Documentation
 

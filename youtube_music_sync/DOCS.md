@@ -3,8 +3,35 @@
 ![YouTube Music Sync logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/youtube_music_sync/logo.png)
 
 Mirrors public YouTube playlists into a music folder, skipping tracks the
-library already has. See [README.md](README.md) for how duplicate detection
-works and why the defaults are what they are.
+library already has.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [Per-playlist genre and folder](#per-playlist-genre-and-folder)
+- [How duplicates are found](#how-duplicates-are-found)
+- [What happens in a cycle](#what-happens-in-a-cycle)
+- [When a download fails](#when-a-download-fails)
+- [Entities](#entities)
+- [Troubleshooting](#troubleshooting)
+- [Limits](#limits)
+- [Backups and removal](#backups-and-removal)
+- [Installation](#installation)
+
+## Requirements
+
+- A music folder Home Assistant can write to, on a network share or in its own `media` or
+  `share` folder.
+- Public or unlisted playlists. Private ones aren't supported.
+- For the sensors, an MQTT broker such as the Mosquitto broker app. Downloads work without
+  one.
+
+> [!IMPORTANT]
+> YouTube's Terms of Service don't allow downloading, and copying commercial music
+> infringes copyright in most countries. Use this for your own uploads, Creative Commons
+> material and anything else you have the right to copy.
 
 ## Setup
 
@@ -39,11 +66,14 @@ check the decisions:
 
 ```text
 Library indexed: 2431 audio files (2431 read fresh, 0 stale entries dropped) in 48.2s.
+Reading playlist https://www.youtube.com/playlist?list=PLxxxxxxxxxxxxxxxx
 Playlist 'Driving': 180 available entries.
-Already in library: 'Some Band - Song Name (Official Video)' (title 100% match and duration within 2s) -> /media/nas1/Music/Some Band - Song Name.mp3
-Downloading 'Some Band - Song Name (Live)' despite a near match (title matches but version markers differ (live)) with /media/nas1/Music/Some Band - Song Name.mp3
 DRY RUN - nothing was downloaded. 12 track(s) would be fetched, 167 already in the library, 1 filtered by duration.
+  would download: Some Band - Song Name (Live)
 ```
+
+At most `max_downloads_per_cycle` tracks are listed. To see why each of the others was
+skipped, and which file it matched, set `log_level` to `debug`.
 
 If tracks you own are shown as "would download", loosen matching
 (`title_similarity` down, `duration_tolerance_seconds` up). If tracks you don't
@@ -90,7 +120,7 @@ is set to.
 | `min_duration_seconds` | `60` | Skip anything shorter - shorts, stings, trailers. `0` disables. |
 | `max_duration_seconds` | `0` | Skip anything longer - hour-long mixes, full albums. `0` disables. |
 | `max_downloads_per_cycle` | `20` | Cap per cycle; the rest waits for the next one. |
-| `recheck_unavailable_days` | `30` | How long before re-checking a video YouTube says is unavailable. It backs off 6h → 1d → 3d → 1w → this, instead of retrying every cycle. `0` retires it for good. |
+| `recheck_unavailable_days` | `30` | The longest wait before a failed track is tried again (0-365). `0` never tries a failed track again, whatever the reason. See [When a download fails](#when-a-download-fails). |
 | `download_timeout_minutes` | `120` | Longest time one track may take in total: fetch, SponsorBlock trim, audio extract and thumbnail embed. |
 | `progress_interval_seconds` | `30` | How often to log progress for a track in flight. `0` is off. |
 | `sleep_between_downloads` | `5` | Seconds between downloads. Raise it if YouTube starts challenging requests. |
@@ -100,7 +130,7 @@ is set to.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `cookies_file` | `""` | Path to an exported `cookies.txt`. A bare filename is read from `/addon_configs/<slug>/`. Needed if YouTube starts asking to confirm you're not a bot. |
+| `cookies_file` | `""` | Path to an exported `cookies.txt`. A bare filename is read from `/addon_configs/<id>_youtube_music_sync/`. Needed if YouTube starts asking to confirm you're not a bot. |
 | `use_aria2c` | `false` | Use aria2c as the downloader - multi-connection, more robust on flaky fragments. |
 | `auto_update_ytdlp` | `true` | Update yt-dlp on every start. Leave on: YouTube changes extraction every few weeks. |
 | `playlist_settings` | `[]` | Per-playlist `genre` and/or `folder` (see below). |
@@ -126,13 +156,64 @@ so moving a playlist's existing files into its folder never causes them to
 be downloaded again. A track on two playlists takes the settings of the
 first playlist it was found on.
 
+## How duplicates are found
+
+A track counts as already owned only when its title **and** its length match a file you
+have.
+
+- **Titles** are tidied first: "Official Video", "[HD]", track numbers, accents and
+  similar extras are ignored. Both the file name and its tags are compared, so it doesn't
+  matter whether your files are named `Artist - Title` or only `Title`.
+- **Versions are kept apart.** Words such as "Live", "Remix", "Acoustic" and "Extended Mix"
+  must match too, so a remix never counts as a copy of the original.
+
+| Result | Meaning | What happens |
+| --- | --- | --- |
+| New | Nothing similar in the library | Downloaded |
+| Duplicate | Title and length match | Skipped |
+| Different version | Title matches, but the length or version doesn't | Downloaded, and the log names the similar file |
+| Unclear | Title matches, but a length is missing | Downloaded, then checked again |
+
+Every file is checked again after it is downloaded, when its real length is known.
+`on_duplicate` decides what happens to a duplicate found at that point.
+
+Each download also carries its YouTube ID in its tags, so the app recognises it even if you
+rename it.
+
+## What happens in a cycle
+
+1. The music folder is scanned. Only new and changed files are read again.
+2. Each playlist is listed, which downloads nothing.
+3. Each track is compared with your library.
+4. Missing tracks are downloaded into the app's own storage, then the finished file is moved
+   into your music folder. An existing file is never overwritten.
+
+yt-dlp, the program that does the downloading, updates itself each time the app starts,
+because YouTube changes often enough to break older versions.
+
+## When a download fails
+
+A failed track waits longer after each failure:
+
+| Reason | Waits |
+| --- | --- |
+| YouTube says it's unavailable: private, removed, members-only, blocked in your country or age-restricted | 6 hours, 1 day, 3 days, 1 week, 30 days |
+| Anything else, such as a network error | 1 hour, 6 hours, 1 day |
+
+After that it is tried every `recheck_unavailable_days`, which also caps every wait above.
+A private video can become public again, and an age-restricted one works once `cookies_file`
+is set.
+
+If YouTube asks for proof that you're not a bot, the whole app stops for 6 hours. The pause
+doubles each time it happens again, up to a day.
+
 ## Entities
 
 Published via MQTT discovery under a device named **YouTube Music Sync**:
 
 | Entity | Shows |
 | --- | --- |
-| `sensor.youtube_music_sync_tracks_downloaded` | Running total; attributes carry the last 10 titles, skip breakdown and last-cycle counts |
+| `sensor.youtube_music_sync_tracks_downloaded` | Running total. Its attributes have the last 10 titles, why tracks were skipped and the last cycle's counts |
 | `sensor.youtube_music_sync_duplicates_skipped` | Running total of skipped entries |
 | `sensor.youtube_music_sync_library_tracks` | Files found in the library at the last scan |
 | `sensor.youtube_music_sync_last_run` | Timestamp of the last completed cycle |
@@ -169,9 +250,14 @@ The scan found nothing, so every entry will look new. Almost always the wrong
 `music_dir`.
 
 **"Sign in to confirm you're not a bot"**
-Export a `cookies.txt` from a browser logged into YouTube, drop it in
-`/addon_configs/<slug>/`, and set `cookies_file: cookies.txt`.
-Raising `sleep_between_downloads` and setting a `rate_limit` helps too.
+YouTube is limiting your address. The app pauses all downloads for 6 hours, then for longer
+if it happens again. To make it less likely, export a `cookies.txt` from a browser signed in
+to YouTube, put it in the app's config folder (`/addon_configs/<id>_youtube_music_sync/`)
+and set `cookies_file: cookies.txt`. A higher `sleep_between_downloads` and a `rate_limit`
+also help.
+
+> [!CAUTION]
+> `cookies.txt` signs in to your Google account. Consider a separate account for it.
 
 **Tracks downloaded that are already owned**
 Check the log line for the verdict. Common causes: the library file has no
@@ -181,7 +267,7 @@ SponsorBlock trimmed enough to push the duration outside tolerance. Raise
 
 **Tracks skipped that you actually wanted**
 Raise `title_similarity` toward `1.0` so only near-exact titles count as owned.
-Everything skipped is logged with the file it matched against.
+With `log_level: debug`, the log names the file each skipped track matched.
 
 **"a file of that name already exists in the library"**
 `--no-overwrites` stopped a download from clobbering an existing file of the
@@ -197,16 +283,9 @@ the app, followed by each playlist URL. Compare those against the
 Configuration tab. If they disagree, the options were not read - which the
 app refuses to start on, rather than running with its own defaults.
 
-**Videos counted as "skipped as unavailable"**
-These are private, removed, members-only, geo-blocked or age-restricted. Rather
-than retry them every cycle, the app waits longer each time: 6 hours, a day, 3 days,
-a week, then `recheck_unavailable_days`. Captchas, rate limits, `aria2c exited with code 22`
-and network errors still retry on the next cycle.
-
-They are never given up on by default: a private video can be made public again, a
-geo-block can lift, a copyright claim can be resolved, and an age-restricted
-one starts working the moment you set `cookies_file`. If you would rather it
-never asked again, set `recheck_unavailable_days` to `0`.
+**A track isn't tried again**
+It failed earlier and is waiting for its next try. See
+[When a download fails](#when-a-download-fails).
 
 **A long track looks like it has hung**
 A download in progress logs its progress every
@@ -226,14 +305,22 @@ SponsorBlock segments, embedding artwork - with no network activity at all. If a
 `download_timeout_minutes`.
 
 **Starting over**
-Uninstall the app and install it again. That deletes its private data, which
-clears the download history and library cache. Files already in the library are untouched
+Uninstall the app and install it again. That clears its download history and
+its record of your library. Files already in the library are untouched
 and will simply be re-recognised on the next scan.
+
+## Limits
+
+- Nothing is deleted when a video leaves a playlist or becomes private. Your copy stays.
+- SponsorBlock trimming changes a track's length. If `duration_tolerance_seconds` is too
+  low, tracks may be downloaded twice; if it's too high, a different edit may be skipped.
 
 ## Backups and removal
 
 The app's backups hold its options, download history and `cookies.txt`, but not your
-music. Uninstalling the app deletes the history and leaves the music where it is.
+music. Uninstalling the app deletes the history and leaves the music where it is. Its MQTT
+entities stay, as unavailable; delete the **YouTube Music Sync** device under **Settings →
+Devices & services → MQTT**.
 
 ## Installation
 

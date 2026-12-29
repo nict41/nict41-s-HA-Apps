@@ -17,17 +17,18 @@ Design screens in the browser, and the app draws them and sends them to the cloc
   [The clock's button](#the-clocks-button), [Night mode](#night-mode),
   [Several clocks](#several-clocks)
 - **Looking after it:** [Clock firmware updates](#clock-firmware-updates),
-  [Clock warnings](#clock-warnings-in-repairs), [Troubleshooting](#troubleshooting)
-- **Reference:** [Pushing to the clock](#pushing-to-the-clock),
-  [HTTP API](#http-api-port-8098),
+  [Clock warnings](#clock-warnings-in-repairs),
+  [When the clock is off](#when-the-clock-is-off-or-updating),
+  [Troubleshooting](#troubleshooting), [Backups and removal](#backups-and-removal)
+- **Reference:** [Live updates](#live-updates),
   [Faster pictures and transitions](#faster-pictures-gifs-and-transitions-ha-tubes-24-and-25),
-  [Live updates](#live-updates), [Development](#development)
+  [HTTP API](#http-api-port-8098)
 
 ## Requirements
 
 - An IPSTube clock running [HA Tubes](https://github.com/nict41/HA-Tubes), which you can
-  install with its [web installer](https://nict41.github.io/HA-Tubes/). The firmware the
-  clock came with can't show pictures sent to it.
+  install with its [web installer](https://nict41.github.io/HA-Tubes/). Use
+  version 2.3.0 or later. The firmware the clock came with can't show pictures sent to it.
 - An MQTT broker, such as the Mosquitto broker app, with both Home Assistant and the clock
   connected to it.
 
@@ -65,6 +66,113 @@ shown in `GET /api/status` under `config_errors`); the other screens keep
 working. An unknown field (a typo like `colour`) is only a **warning**: the
 screen loads, the warning is logged once per load and shown under
 `config_warnings` in `GET /api/status`, with a "did you mean" suggestion.
+
+## Screen editor (ingress panel)
+
+Open **Tube Display** in the Home Assistant sidebar (turn on *Show in sidebar*
+on the app's Info tab if it isn't there).
+
+![The screen editor](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-desktop.webp)
+
+* **Rotation** (left, or top on a phone): the order screens are shown in, with
+  ↑/↓ to move them and a tick box to include each one. Screens left out stay
+  listed, greyed, so you can tick them back in. The special **clock** entry
+  shows the clock's own time for its duration.
+* **Cycle automatically** (top bar): untick it for button-only mode, see
+  [The clock's button](#the-clocks-button).
+* **Screens:** **Add** opens the gallery — a *Blank screen* card plus ready-made
+  screens (Clock, Weather, Now playing, 3D printer, Energy now, Next event,
+  Doorbell camera, Big analogue clock), each with a live preview picture. Pick
+  one, fill in its entities (searched from HA, filtered to the right domain /
+  device class) and a name, watch the live preview, and **Add** puts the screen
+  in the list and the rotation. **Import** pastes one or more screens (or a
+  whole `screens:` file) — they are validated with the real parser, name clashes
+  get " 2", " 3"…, and a tick box adds them to the rotation. A screen's
+  **Export** shows it as YAML with **Copy** and **Download .yaml**. Rename or
+  delete; a screen's duration, refresh, background and optional `when`
+  template. **Layout** switches a screen between six tubes and one picture
+  across all six.
+* **Setup** (top bar) is the first-run wizard: it opens by itself while the
+  screens file is still the untouched example. Step 1 lists your clocks (with
+  no clock, it explains the `clock_host` / `clock_mqtt_id` options and the
+  restart they need, and offers *Continue without a clock*); step 2 suggests
+  gallery screens that can be filled automatically from your HA entities
+  (weather, media players, energy, printer, calendar, camera — tick the ones
+  you want and change the entities); step 3 sets the rotation order, the
+  duration per screen (default 15 s) and automatic cycling; step 4 builds the
+  screens, replaces the example (asking first if the file isn't the example)
+  and saves.
+* **Build…** next to the `when` field opens a small condition builder: a list
+  of `[entity] [is | is not | above | below | between] [value(s)]` conditions,
+  an optional *only between HH:MM and HH:MM* window (a start later than the end
+  crosses midnight), combined with *all of* / *any of*. It writes the Jinja
+  template (e.g. `{{ is_state('binary_sensor.door', 'on') and (states('sensor.temp') | float(0) > 20) }}`)
+  and shows its live result (*true now* / *false now*). A template the builder
+  wrote opens back in the builder; a hand-written one opens the builder empty
+  with a note that building a new one replaces it.
+* **Preview:** the screen's six tubes rendered with live values. Tap one to edit
+  it. A tube with a mistake shows a red **!** and the error at the top, and
+  stays editable.
+* **Tube editor:** the widget type and its fields. Values and text come from an
+  **entity** (search box, decimals), **fixed** text or a **template** with its
+  live result. Colours are **fixed** (colour picker), **thresholds** (an entity
+  plus "below N → colour" rows) or a **template**. Icon names autocomplete from
+  Material Design Icons. Labels, units and sizes take fixed text or a template,
+  with the template's live result underneath; press Enter in a label for another
+  line. **More options** has the sizes and extra colours.
+  **Copy**/**Paste** and **←**/**→** copy or move a tube.
+* **Pictures:** image tubes (and one-picture screens) have a picture library
+  with upload. Under it the picture is shown on the tube: drag it to move it,
+  pinch, scroll or use the slider to zoom, **Whole picture** / **Fill** /
+  **Centre** / **Rotate** for the usual positions, and a background colour for
+  whatever the picture doesn't cover.
+* **Custom tubes (designer):** change a tube's type to `custom` and what it
+  showed becomes separate pieces. Drag a piece on the tube to move it, pick one
+  to change its text, size and colour, and add text, rings, bars, icons,
+  pictures and boxes with the **+** buttons. ↑/↓ change which piece is on top.
+  **Snap to grid** makes dragged pieces land on a grid measured from the centre
+  of the tube.
+* **Entity names autocomplete:** type a domain and a dot (`sensor.`) in a
+  template, or a few letters in an entity field, and pick from the list.
+* **Save** writes `screens.yaml`; the clock picks it up within a refresh.
+  **Edit YAML** shows the whole file for anything the form can't do.
+
+Templates the form didn't create (for example multi-line Jinja) open in
+template mode and are left exactly as written unless you change them.
+
+Unknown fields (a typo like `colour` instead of `color`) are **warnings**, not
+errors: the screen still loads, the status line shows *N warnings* — click it
+to list them (each names its screen; click one to jump to it) — and the app
+logs them once per load. At start it logs one line, e.g.
+`Loaded 3 screens (0 errors, 2 warnings)`.
+
+<img src="https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-entity.webp" alt="Entity search and colour thresholds on a phone" width="300"> <img src="https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-template.webp" alt="A template value with its live result" width="300"> <img src="https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-picture.webp" alt="The picture library" width="300">
+
+### Trying, undoing and several clocks
+
+- **Show on clock**, in the preview card, shows the screen you're editing on the
+  clock while you change it, and hands back when you turn it off or leave.
+- **↶ / ↷** (or Ctrl+Z / Ctrl+Shift+Z outside a text box) undo and redo every
+  change since the editor was opened, saved or not.
+- **History** lists earlier versions of the screens file: a copy is kept
+  every time you save or restore (the last 30, in `tube_display/.history/`).
+  **View** shows one, **Restore** puts it back, and the restore itself can be
+  undone from the same list.
+- With several clocks, the **clock** picker above the rotation chooses whose
+  rotation you edit: *All clocks* is the shared one, and a clock can get its
+  own (or go back to the shared one). *Cycle automatically* follows the same
+  choice.
+- The **Brightness** card writes the `night:` block (see [Night mode](#night-mode)).
+- The line at the top right shows what each clock is showing, whether it's
+  live, and its brightness. Next to it, a diagnostics line shows each clock's
+  firmware, upload format, how long its last screen took to draw, how big a
+  screen it can hold and how much data the app sends it a minute; it turns
+  amber with a warning when a screen uses something the clock's firmware
+  can't do (see [Clock warnings](#clock-warnings-in-repairs)).
+- Next to a screen's **transition**, **delay** (for cascades) and **duration**
+  (for wipes) set `transition_delay` and `transition_duration`, and **Play on
+  clock** plays the screen as it is in the editor, saved or not, on the clock
+  with its transition, once, then the rotation carries on.
 
 ## The screens file
 
@@ -132,7 +240,7 @@ Sizes are font sizes in pixels; leave one out (or `auto`) and the text is
 fitted to its space as before.
 
 **Fonts:** every widget that draws text has a `font` field, and a top-level
-`font:` sets the default for all screens. Bundled (SIL Open Font Licence):
+`font:` sets the default for all screens. Bundled (SIL Open Font License):
 `bebas-neue`, `orbitron`, `share-tech-mono`, `oswald`, `jetbrains-mono`,
 `nunito`, `playfair`, `press-start`, `roboto-condensed`, `audiowide`. Your own
 `.ttf`/`.otf` files (**+ Upload font** in the editor, or copy them into
@@ -238,260 +346,9 @@ from a template:
 
 An item without `when` is always drawn.
 
-## Screen editor (ingress panel)
+## Your own pictures
 
-Open **Tube Display** in the Home Assistant sidebar (turn on *Show in sidebar*
-on the app's Info tab if it isn't there).
-
-![The screen editor](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-desktop.webp)
-
-* **Rotation** (left, or top on a phone): the order screens are shown in, with
-  ↑/↓ to move them and a tick box to include each one. Screens left out stay
-  listed, greyed, so you can tick them back in. The special **clock** entry
-  shows the clock's own time for its duration.
-* **Cycle automatically** (top bar): untick it for button-only mode, see
-  [The clock's button](#the-clocks-button).
-* **Screens:** **Add** opens the gallery — a *Blank screen* card plus ready-made
-  screens (Clock, Weather, Now playing, 3D printer, Energy now, Next event,
-  Doorbell camera, Big analogue clock), each with a live preview picture. Pick
-  one, fill in its entities (searched from HA, filtered to the right domain /
-  device class) and a name, watch the live preview, and **Add** puts the screen
-  in the list and the rotation. **Import** pastes one or more screens (or a
-  whole `screens:` file) — they are validated with the real parser, name clashes
-  get " 2", " 3"…, and a tick box adds them to the rotation. A screen's
-  **Export** shows it as YAML with **Copy** and **Download .yaml**. Rename or
-  delete; a screen's duration, refresh, background and optional `when`
-  template. **Layout** switches a screen between six tubes and one picture
-  across all six.
-* **Setup** (top bar) is the first-run wizard: it opens by itself while the
-  screens file is still the untouched example. Step 1 lists your clocks (with
-  no clock, it explains the `clock_host` / `clock_mqtt_id` options and the
-  restart they need, and offers *Continue without a clock*); step 2 suggests
-  gallery screens that can be filled automatically from your HA entities
-  (weather, media players, energy, printer, calendar, camera — tick the ones
-  you want and change the entities); step 3 sets the rotation order, the
-  duration per screen (default 15 s) and automatic cycling; step 4 builds the
-  screens, replaces the example (asking first if the file isn't the example)
-  and saves.
-* **Build…** next to the `when` field opens a small condition builder: a list
-  of `[entity] [is | is not | above | below | between] [value(s)]` conditions,
-  an optional *only between HH:MM and HH:MM* window (a start later than the end
-  crosses midnight), combined with *all of* / *any of*. It writes the Jinja
-  template (e.g. `{{ is_state('binary_sensor.door', 'on') and (states('sensor.temp') | float(0) > 20) }}`)
-  and shows its live result (*true now* / *false now*). A template the builder
-  wrote opens back in the builder; a hand-written one opens the builder empty
-  with a note that building a new one replaces it.
-* **Preview:** the screen's six tubes rendered with live values. Tap one to edit
-  it. A tube with a mistake shows a red **!** and the error at the top, and
-  stays editable.
-* **Tube editor:** the widget type and its fields. Values and text come from an
-  **entity** (search box, decimals), **fixed** text or a **template** with its
-  live result. Colours are **fixed** (colour picker), **thresholds** (an entity
-  plus "below N → colour" rows) or a **template**. Icon names autocomplete from
-  Material Design Icons. Labels, units and sizes take fixed text or a template,
-  with the template's live result underneath; press Enter in a label for another
-  line. **More options** has the sizes and extra colours.
-  **Copy**/**Paste** and **←**/**→** copy or move a tube.
-* **Pictures:** image tubes (and one-picture screens) have a picture library
-  with upload. Under it the picture is shown on the tube: drag it to move it,
-  pinch, scroll or use the slider to zoom, **Whole picture** / **Fill** /
-  **Centre** / **Rotate** for the usual positions, and a background colour for
-  whatever the picture doesn't cover.
-* **Custom tubes (designer):** change a tube's type to `custom` and what it
-  showed becomes separate pieces. Drag a piece on the tube to move it, pick one
-  to change its text, size and colour, and add text, rings, bars, icons,
-  pictures and boxes with the **+** buttons. ↑/↓ change which piece is on top.
-  **Snap to grid** makes dragged pieces land on a grid measured from the centre
-  of the tube.
-* **Entity names autocomplete:** type a domain and a dot (`sensor.`) in a
-  template, or a few letters in an entity field, and pick from the list.
-* **Save** writes `screens.yaml`; the clock picks it up within a refresh.
-  **Edit YAML** shows the whole file for anything the form can't do.
-
-Templates the form didn't create (for example multi-line Jinja) open in
-template mode and are left exactly as written unless you change them.
-
-Unknown fields (a typo like `colour` instead of `color`) are **warnings**, not
-errors: the screen still loads, the status line shows *N warnings* — click it
-to list them (each names its screen; click one to jump to it) — and the app
-logs them once per load. At start it logs one line, e.g.
-`Loaded 3 screens (0 errors, 2 warnings)`.
-
-<img src="https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-entity.webp" alt="Entity search and colour thresholds on a phone" width="300"> <img src="https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-template.webp" alt="A template value with its live result" width="300"> <img src="https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/tube_display/docs/editor-picture.webp" alt="The picture library" width="300">
-
-### Gallery, import, setup and conditions
-
-- **Add** offers ready-made screens: Clock, Weather, Now playing, 3D printer,
-  Energy now, Next event, Doorbell camera and a big analogue clock. Pick one,
-  choose the entities it asks for, and it's added to the rotation.
-- **Import** takes one or more screens pasted as YAML (from someone else, or
-  from **Export**, which shows the selected screen as YAML to copy or download).
-- **Setup** is a short wizard: it checks the clocks, suggests screens for the
-  entities you have (a weather entity, media players, a power sensor, a printer,
-  a calendar) and sets the rotation. It opens by itself while the screens file
-  is still the example the app wrote.
-- **Build…** next to *when* writes the condition for you: entities that are or
-  aren't in a state, above or below a value, between two values, and a time
-  window, combined with *all of* or *any of*. It shows whether it's true now.
-- **Show on clock** in the preview card shows the screen you're editing on the
-  clock while you change it, and hands back when you turn it off or leave.
-
-### Undo, history, clocks and night mode
-
-- **↶ / ↷** (or Ctrl+Z / Ctrl+Shift+Z outside a text box) undo and redo every
-  change since the editor was opened, saved or not.
-- **History** lists earlier versions of the screens file: a copy is kept
-  every time you save or restore (the last 30, in `tube_display/.history/`).
-  **View** shows one, **Restore** puts it back, and the restore itself can be
-  undone from the same list.
-- With several clocks, the **clock** picker above the rotation chooses whose
-  rotation you edit: *All clocks* is the shared one, and a clock can get its
-  own (or go back to the shared one). *Cycle automatically* follows the same
-  choice.
-- The **Brightness** card writes the `night:` block (see [Night mode](#night-mode)).
-- The line at the top right shows what each clock is showing, whether it's
-  live, and its brightness. Next to it, a diagnostics line shows each clock's
-  firmware, upload format, how long its last screen took to draw, how big a
-  screen it can hold and how much data the app sends it a minute; it turns
-  amber with a warning when a screen uses something the clock's firmware
-  can't do (see [Clock warnings](#clock-warnings-in-repairs)).
-- Next to a screen's **transition**, **delay** (for cascades) and **duration**
-  (for wipes) set `transition_delay` and `transition_duration`, and **Play on
-  clock** plays the screen as it is in the editor, saved or not, on the clock
-  with its transition, once, then the rotation carries on.
-
-### How it works
-
-The app registers an ingress panel **Tube Display** (`mdi:television-guide`)
-in the Home Assistant sidebar. It is served by a second HTTP site on
-`0.0.0.0:8099` (not published in `ports:`) that only accepts requests coming
-from the ingress proxy (`172.30.32.2`); anything else gets `403`. Ingress
-itself requires the HA login. The page uses only relative URLs, so it works
-under the `X-Ingress-Path` prefix HA serves it at.
-
-The editor edits the same screens file as the File editor — saves are written
-atomically (temp file + rename) and the running rotation picks them up through
-the existing file watcher. Saves go through a round-trip YAML load
-(`ruamel.yaml`), so comments and layout survive; multi-line templates are
-written as literal blocks (`|-`). If the file changed on disk since the page
-loaded it, the save is refused with `409` and the page offers a Reload.
-
-Editor API on the ingress site (all paths relative to the ingress prefix):
-
-| Endpoint | Description |
-|---|---|
-| `GET api/config` | `{"yaml", "data", "mtime", "errors", "warnings", "is_example"}` — the file text, its parsed form, mtime, validation errors, unknown-field warnings, and whether the file is still the untouched example. |
-| `POST api/validate` | Body `{"data": {...}}` → `{"errors": [...], "warnings": [...]}` (same validation as the loader). |
-| `POST api/preview` | Body `{"screen": {...}, "tube": optional int}` → PNG of the 810x240 strip (or one 135x240 tube), rendered with the real pipeline and live HA states. Does not touch the clock or the file. For a `custom` tube the `X-Item-Boxes` header lists each item's box `[x0, y0, x1, y1]`. |
-| `POST api/source_image` | Body `{"source": "..."}` → PNG of that picture (upright, at most 1620 pixels a side), used to show it while it is placed. |
-| `POST api/template` | Body `{"template": "..."}` → `{"result": "..."}` or `{"error": "..."}` (live HA template render). |
-| `GET api/entities?q=<text>` | Up to 50 matching `[{"entity_id","name","state","unit","device_class","domain"}]` from the Supervisor core API `GET /states` (cached ~10 s). |
-| `GET api/gallery` | `{"templates": [{id, name, description, inputs}]}` — the ready-made screens (no screen bodies). |
-| `POST api/gallery/build` | Body `{"id", "values": {key: entity_id}, "name"?}` → `{"name", "screen"}` — the built screen with every `[[key]]` replaced; 400 on a missing/invalid input. Not saved; name clashes get " 2", " 3"…. |
-| `POST api/gallery/preview` | Body `{"id", "values"?}` → PNG of the built screen (missing inputs are filled with `domain.example` placeholders, so a template previews before its inputs are chosen). |
-| `POST api/export` | Body `{"name", "screen"}` → `{"yaml"}` — the screen as it would appear under `screens:` (ruamel, same style as the saver: literal blocks for multi-line, quoted times). |
-| `POST api/import` | Body `{"yaml"}` → `{"screens": {name: screen}, "errors": [...]}` — accepts `name: {...}` mappings or a whole `screens:` file; each screen is checked with the real parser; existing names get " 2", " 3"…. |
-| `GET api/suggest` | `{"suggestions": [{id, name, values, why}]}` — gallery templates fillable automatically from HA's `GET /states` (the setup wizard's step 2). 503 without an HA client. |
-| `POST api/save` | Body `{"data": {...}, "mtime": <from api/config>}` — 409 if the file changed on disk, 400 with errors if invalid; otherwise round-trip update and atomic write. Returns the new mtime. |
-| `POST api/save_yaml` | Body `{"yaml": "...", "mtime": ...}` — raw-YAML tab; must parse and validate, then written as is. |
-| `GET api/icons?q=<text>` | Up to 60 `mdi:` icon names containing the text, those starting with it first. |
-| `GET api/images` / `POST api/images` | List the picture library / upload one (multipart field `file`; .png .jpg .gif .webp .bmp, ≤10 MB, checked with Pillow, saved under a safe ASCII name, never overwriting). |
-| `GET api/images/<name>` / `DELETE api/images/<name>` | One picture / delete it. |
-| `GET api/rotation` / `POST api/rotation` | `{"enabled": bool}` — read or set *Cycle automatically*. |
-
-The 8098 API above is unchanged and has no write routes.
-
-## Pushing to the clock
-
-- `POST http://<clock>/panel?tube=N` with raw RGB565 big-endian body
-  (w*h*2 bytes, default full tube 135x240). Tubes 0..5 left to right.
-- The app keeps the last bytes sent per tube and only POSTs tubes whose
-  bytes changed (hash), plus any tube in the clock's `panels_needed` bitmask
-  (from `clock/<id>/volatile/state` over MQTT) — those are re-sent
-  immediately, even if unchanged (e.g. after the screen saver).
-- When a screen becomes active the app publishes `display=4` to
-  `clock/<id>/set/display` (unless the clock's state already says `display: 4`),
-  then sends all six tubes. When the rotation reaches `clock`, it publishes
-  `display=0` and stops sending.
-- HTTP `409` (not a panel tube) → re-publish `display=4` once and retry.
-  `503` / connection errors → retry with backoff capped at ~10 s. Tubes are
-  sent one at a time; the loop never crashes on clock errors.
-- `GET http://<clock>/panel` returns `{"tubes": [...], "needed": [...],
-  "width": 135, "height": 240, "firmware": "<version>"}` and is used for status.
-- **While the clock updates its firmware** (it reports `in_progress` on
-  `clock/<id>/ota/state`) the app sends nothing at all and publishes no display
-  commands. When the update ends, or the clock comes back online after
-  restarting, it sends the current screen again. There's no need to stop the app.
-- **When the clock can't be reached** (switched off, Wi-Fi down) the app stops
-  trying every tube and only checks `GET /panel` every 5, 10, 20, 40 and then
-  60 seconds. As soon as the clock answers, or reports *online* on
-  `clock/<id>/availability`, everything is sent again. The **Clock Online**
-  entity shows which it is.
-
-## HTTP API (port 8098)
-
-The app listens on `0.0.0.0:8098` inside the container, published to the
-host on port 8098.
-
-| Endpoint | Description |
-|---|---|
-| `GET /api/status` | JSON: current screen, rotation list, rotation enabled, pinned screen, screen names, config errors (`config_errors`), config warnings (`config_warnings`), last error, last clock state seen over MQTT, `paused`, `message`, `quiet`, `online`, `ota_busy`, `brightness`, `live`. With several clocks the top level is the first clock and `clocks` has every clock by name. Also `templates` (live-update statistics) and `firmware` (the release offered to the clocks). |
-| `POST /api/show` | Body `{"screen": "doorbell", "seconds": 30}` — interrupt the rotation with that screen for N seconds, then resume. `{"screen": "clock", ...}` hands the tubes to the clock. Unknown screen → 404. |
-| `POST /api/flash` | Body `{"message": "Washing done", "seconds": 10, "icon": "mdi:washing-machine", "color": "#FFC107"}` — show a message across the six tubes, then go back to what was showing. `message` up to 255 characters, `seconds` up to 3600. Or `{"screen": "call", "seconds": 4}` to show a screen from the screens file instead (it needn't be in the rotation; unknown screen → 404). The same flash sent again before it ends only makes it last longer, without re-sending the tubes. |
-| `POST /api/pause` | Body `{"seconds": 600}` (optional) — hand the tubes back to the clock's own time display and send nothing until resumed or until the time is up. |
-| `POST /api/resume` | End a pause, a pinned screen or a message and go back to the rotation. |
-| `POST /api/next` | Next screen of the rotation, like the clock's button. |
-| `POST /api/rotation` | Body `{"enabled": false}` — pause the rotation (stays on the current screen); `true` resumes. |
-| `GET /preview/<screen>.png` | The rendered 810x240 PNG of a screen, for checking layouts without a clock. `?scale=2` zooms (1..8). |
-| `GET /firmware/<file>` | The HA Tubes firmware file the app offers to the clocks (the clock downloads it from here). |
-
-The API has no login, so anything on your network that can reach the host's
-port can use it. The clocks only need it for firmware downloads.
-
-Every `POST` takes an optional `"clock": "<name>"`. Without it the request applies to every clock.
-
-### Example automation: show the doorbell camera when it rings
-
-With the Tube Display integration (see [Actions](#actions-tube-display-integration)):
-
-```yaml
-automation:
-  - alias: "Doorbell rings -> show front door on the clock"
-    triggers:
-      - trigger: state
-        entity_id: binary_sensor.doorbell
-        to: "on"
-    actions:
-      - action: tube_display.show_screen
-        data: {screen: doorbell, seconds: 30}
-```
-
-Without the integration, add a `rest_command` once (Home Assistant has no API for creating these):
-
-```yaml
-rest_command:
-  tube_display_show:
-    url: "http://<app-hostname>:8098/api/show"
-    method: POST
-    content_type: "application/json"
-    payload: '{"screen": "doorbell", "seconds": 30}'
-```
-
-`<app-hostname>` is the app's internal hostname, `{REPO_HASH}-tube-display`
-(for this repository the hash is `beb500c8`, so `beb500c8-tube-display`; from
-the LAN you can also use the host's IP with the published port 8098).
-
-Then the automation:
-
-```yaml
-alias: Show the front door on the clock when the doorbell rings
-triggers:
-  - trigger: state
-    entity_id: binary_sensor.doorbell
-    to: "on"
-actions:
-  - action: rest_command.tube_display_show
-```
+In the screen editor, pick an `image` tube and use **+ Upload** under *picture*. Pictures (.png, .jpg, .gif, .webp, .bmp, up to 10 MB) are saved in `tube_display/images/` next to `screens.yaml` (you can also copy files there with File editor or Samba) and used as `source: file:<name>`. The picture can be any size or shape: drag and zoom it into place under the library, and choose the colour behind it (see [Placing a picture](#placing-a-picture)). Transparent parts show that colour too.
 
 ## Actions (Tube Display integration)
 
@@ -524,121 +381,6 @@ actions:
       icon: mdi:washing-machine
       seconds: 20
 ```
-
-## Several clocks
-
-Add more clocks in the `clocks` option, each with a short `name` (letters,
-digits and `_`), `host`, `mqtt_id` and, if it has a web login, `user` and
-`password`. The clock in `clock_host`/`clock_mqtt_id` is called `main`, and
-you can leave those empty if you only use `clocks`.
-
-Every clock shows the shared `rotation` unless it has its own in the screens
-file:
-
-```yaml
-rotation: [claude, weather, clock]
-clocks:
-  kitchen:
-    rotation: [train, weather]
-    clock: {duration: 30}
-```
-
-Each clock gets its own entities (the first clock keeps the names it always
-had, the others are called *Tube Display Kitchen ...*), and every action and
-API call can name a `clock`. The editor shows a clock picker above the
-rotation when there's more than one.
-
-## Night mode
-
-When the screens file has a `night:` block, the app sets the clock's
-brightness from the sun's elevation and can dim the screens and keep quiet
-hours. Without a `night:` block it never touches the brightness.
-
-```yaml
-night:
-  brightness_day: 255      # 10..255
-  brightness_night: 50     # 10..255
-  bright_above: 3          # sun elevation (°) at and above which it's full day
-  dim_below: -6            # at and below which it's full night; it fades in between
-  dim_screens: 0.6         # colours of the screens at full night (1 = never dimmed)
-  quiet:                   # optional, local time, may span midnight
-    from: "23:00"
-    to: "07:00"
-    mode: clock            # clock = the clock's own time; blank = black tubes
-```
-
-The brightness moves in ten steps between night and day, and is sent to
-`clock/<id>/set/brightness` (checked about once a minute) only when it reaches
-the next step. Each change makes the clock redraw all six tubes, so fewer,
-bigger steps keep dusk and dawn smooth. A message, a pinned screen and the clock's button
-still work during quiet hours. Use the **Brightness** card in the editor
-instead of writing this by hand: it shows a daytime and a night brightness in %,
-when to dim (around sunset and sunrise, only once it's dark, from late afternoon,
-or sun angles you choose) and what the brightness is right now. Its night
-brightness is `brightness_night` (as a share of 255) times `dim_screens`, as on
-a clock without hardware dimming both darken the same pixels; it sets
-`brightness_night` alone, down to the clock's lowest (10, about 4%), and
-`dim_screens` only for darker than that. If you had an automation that set the clock's
-brightness, turn it off, or the two will fight.
-
-## Faster pictures, GIFs and transitions (HA Tubes 2.4 and 2.5)
-
-On a clock with HA Tubes 2.4 or later the app sends compressed pictures:
-lossless QOI for dashboards (a typical tube is 1 to 3 KB instead of 64.8 KB, so
-all six change in about half a second instead of 1.3 s) and JPEG for photos
-and camera pictures when that's smaller. Older firmware still gets raw pixels.
-`GET /api/status` shows the `upload_format` per clock. The `gif` widget needs
-2.4 too.
-
-HA Tubes 2.5 takes a whole screen in one request and draws it from memory: the
-six tubes change in about a quarter of a second, about twice as fast as with
-2.4, and transitions are played by the clock itself, so a wipe is smooth and
-takes exactly its `transition_duration`.
-
-The app also renders the next screen of the rotation a moment before it's
-due, so a screen change (or a press of the clock's button) starts straight
-away instead of after the render.
-
-The `firmware_variant` option is `ipstube_ha` unless you change it: the
-Home Assistant-only build, which the web installer chooses. It leaves out the
-clock's own weather, which leaves more memory free for GIFs and JPEG pictures.
-If your clock runs the standard build, set it to `ipstube`.
-
-## Live updates
-
-The app subscribes to every template over Home Assistant's websocket, so a
-screen changes the moment the entities behind it change (at most once a
-second), not just every `refresh` seconds. `refresh` still applies as a
-fallback, and to things a template can't see changing, like camera pictures.
-If the websocket connection drops, the app renders templates over the REST API
-until it's back. `GET /api/status` shows `"live": true` and the number of
-subscriptions under `templates`.
-
-## Clock firmware updates
-
-With `firmware_updates` on, the app checks the latest release of
-[HA Tubes](https://github.com/nict41/HA-Tubes) every 6 hours. When there is
-one, it downloads `firmware-<variant>-<version>.bin` once, serves it on port
-8098 and publishes it, retained, to `clock/<id>/ota/latest`. The clock then
-shows the release on its **Firmware** update entity in Home Assistant, and
-**Install** there updates it over Wi-Fi. The clock only downloads over plain
-`http://`, which is why the app serves the file instead of the clock fetching
-it from GitHub. While the clock installs, the app sends nothing (see
-[Pushing to the clock](#pushing-to-the-clock)).
-
-## Clock warnings in Repairs
-
-When a screen uses something the clock's firmware can't do, Home Assistant
-shows a warning in **Settings > System > Repairs** (through the Tube Display
-integration), until the clock is updated or the screen changed:
-
-- **"Clock … cannot play GIFs"**: a `gif` tube on firmware older than HA
-  Tubes 2.4, which shows only the first frame.
-- **"Clock … cannot play transitions itself"**: a transition on firmware older
-  than HA Tubes 2.5, where the app plays a simpler one.
-
-Update the clock from its **Firmware** update entity (see [Clock firmware
-updates](#clock-firmware-updates)). The integration checks every 10 minutes.
 
 ## MQTT entities (device "Tube Display")
 
@@ -676,26 +418,201 @@ subscribes to `clock/<id>/volatile/state` (for `display`, `panel_tubes`,
 `clock/<id>/set/brightness` (night mode) and `clock/<id>/ota/latest`
 (firmware updates).
 
-## Development
-
-Tests (no network, no real clock; Pillow-dependent tests skip automatically
-when Pillow isn't importable, icon tests skip when the MDI font is absent):
-
-```bash
-cd tube_display/app
-pip install --break-system-packages -r requirements-dev.txt   # if needed
-python3 -m pytest -q
-```
-
 ## The clock's button
 
 With HA Tubes 2.3.0 or later on the clock, pressing the clock's button while panels show publishes `clock/<id>/button` = `next`, and the app moves on to the next screen in the rotation (it also ends a screen pinned from Home Assistant). To go back to the clock's own time, set the **Tube Display Screen** select to **Clock**.
 
 **Button-only mode:** untick *Cycle automatically* in the editor (or turn off the *Tube Display Rotation* switch). The current screen stays up (its values keep refreshing) and each press of the clock's button shows the next screen in the rotation, skipping the `clock` entry. Remembered across restarts.
 
-## Your own pictures
+## Night mode
 
-In the screen editor, pick an `image` tube and use **+ Upload** under *picture*. Pictures (.png, .jpg, .gif, .webp, .bmp, up to 10 MB) are saved in `tube_display/images/` next to `screens.yaml` (you can also copy files there with File editor or Samba) and used as `source: file:<name>`. The picture can be any size or shape: drag and zoom it into place under the library, and choose the colour behind it (see [Placing a picture](#placing-a-picture)). Transparent parts show that colour too.
+When the screens file has a `night:` block, the app sets the clock's
+brightness from the sun's elevation and can dim the screens and keep quiet
+hours. Without a `night:` block it never touches the brightness.
+
+```yaml
+night:
+  brightness_day: 255      # 10..255
+  brightness_night: 50     # 10..255
+  bright_above: 3          # sun elevation (°) at and above which it's full day
+  dim_below: -6            # at and below which it's full night; it fades in between
+  dim_screens: 0.6         # colours of the screens at full night (1 = never dimmed)
+  quiet:                   # optional, local time, may span midnight
+    from: "23:00"
+    to: "07:00"
+    mode: clock            # clock = the clock's own time; blank = black tubes
+```
+
+The brightness moves in ten steps between night and day, and is sent to
+`clock/<id>/set/brightness` (checked about once a minute) only when it reaches
+the next step. Each change makes the clock redraw all six tubes, so fewer,
+bigger steps keep dusk and dawn smooth. A message, a pinned screen and the clock's button
+still work during quiet hours. Use the **Brightness** card in the editor
+instead of writing this by hand: it shows a daytime and a night brightness in %,
+when to dim (around sunset and sunrise, only once it's dark, from late afternoon,
+or sun angles you choose) and what the brightness is right now. Its night
+brightness is `brightness_night` (as a share of 255) times `dim_screens`, as on
+a clock without hardware dimming both darken the same pixels; it sets
+`brightness_night` alone, down to the clock's lowest (10, about 4%), and
+`dim_screens` only for darker than that. If you had an automation that set the clock's
+brightness, turn it off, or the two will fight.
+
+## Several clocks
+
+Add more clocks in the `clocks` option, each with a short `name` (letters,
+digits and `_`), `host`, `mqtt_id` and, if it has a web login, `user` and
+`password`. The clock in `clock_host`/`clock_mqtt_id` is called `main`, and
+you can leave those empty if you only use `clocks`.
+
+Every clock shows the shared `rotation` unless it has its own in the screens
+file:
+
+```yaml
+rotation: [claude, weather, clock]
+clocks:
+  kitchen:
+    rotation: [train, weather]
+    clock: {duration: 30}
+```
+
+Each clock gets its own entities (the first clock keeps the names it always
+had, the others are called *Tube Display Kitchen ...*), and every action and
+API call can name a `clock`. The editor shows a clock picker above the
+rotation when there's more than one.
+
+## Clock firmware updates
+
+With `firmware_updates` on, the app checks the latest release of
+[HA Tubes](https://github.com/nict41/HA-Tubes) every 6 hours. When there is
+one, it downloads `firmware-<variant>-<version>.bin` once, serves it on port
+8098 and publishes it, retained, to `clock/<id>/ota/latest`. The clock then
+shows the release on its **Firmware** update entity in Home Assistant, and
+**Install** there updates it over Wi-Fi. The clock only downloads over plain
+`http://`, which is why the app serves the file instead of the clock fetching
+it from GitHub. While the clock installs, the app sends nothing (see
+[When the clock is off or updating](#when-the-clock-is-off-or-updating)).
+
+## Clock warnings in Repairs
+
+When a screen uses something the clock's firmware can't do, Home Assistant
+shows a warning in **Settings > System > Repairs** (through the Tube Display
+integration), until the clock is updated or the screen changed:
+
+- **"Clock … cannot play GIFs"**: a `gif` tube on firmware older than HA
+  Tubes 2.4, which shows only the first frame.
+- **"Clock … cannot play transitions itself"**: a transition on firmware older
+  than HA Tubes 2.5, where the app plays a simpler one.
+
+Update the clock from its **Firmware** update entity (see [Clock firmware
+updates](#clock-firmware-updates)). The integration checks every 10 minutes.
+
+## When the clock is off or updating
+
+- **Switched off or out of Wi-Fi range:** the app checks for the clock every 5 seconds at
+  first, then less often, up to once a minute. When it answers, everything is sent again.
+  The **Clock Online** entity shows which it is.
+- **Updating its firmware:** the app sends nothing until the clock is back, then shows the
+  current screen. There's no need to stop the app.
+
+## Live updates
+
+The app subscribes to every template over Home Assistant's websocket, so a
+screen changes the moment the entities behind it change (at most once a
+second), not just every `refresh` seconds. `refresh` still applies as a
+fallback, and to things a template can't see changing, like camera pictures.
+If the websocket connection drops, the app renders templates over the REST API
+until it's back. `GET /api/status` shows `"live": true` and the number of
+subscriptions under `templates`.
+
+## Faster pictures, GIFs and transitions (HA Tubes 2.4 and 2.5)
+
+On a clock with HA Tubes 2.4 or later the app sends compressed pictures:
+lossless QOI for dashboards (a typical tube is 1 to 3 KB instead of 64.8 KB, so
+all six change in about half a second instead of 1.3 s) and JPEG for photos
+and camera pictures when that's smaller. Older firmware still gets raw pixels.
+`GET /api/status` shows the `upload_format` per clock. The `gif` widget needs
+2.4 too.
+
+HA Tubes 2.5 takes a whole screen in one request and draws it from memory: the
+six tubes change in about a quarter of a second, about twice as fast as with
+2.4, and transitions are played by the clock itself, so a wipe is smooth and
+takes exactly its `transition_duration`.
+
+The app also renders the next screen of the rotation a moment before it's
+due, so a screen change (or a press of the clock's button) starts straight
+away instead of after the render.
+
+The `firmware_variant` option is `ipstube_ha` unless you change it: the
+Home Assistant-only build, which the web installer chooses. It leaves out the
+clock's own weather, which leaves more memory free for GIFs and JPEG pictures.
+If your clock runs the standard build, set it to `ipstube`.
+
+## HTTP API (port 8098)
+
+The app publishes this API on port 8098 of the Home Assistant host.
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/status` | JSON: current screen, rotation list, rotation enabled, pinned screen, screen names, config errors (`config_errors`), config warnings (`config_warnings`), last error, last clock state seen over MQTT, `paused`, `message`, `quiet`, `online`, `ota_busy`, `brightness`, `live`. With several clocks the top level is the first clock and `clocks` has every clock by name. Also `templates` (live-update statistics) and `firmware` (the release offered to the clocks). |
+| `POST /api/show` | Body `{"screen": "doorbell", "seconds": 30}` — interrupt the rotation with that screen for N seconds, then resume. `{"screen": "clock", ...}` hands the tubes to the clock. Unknown screen → 404. |
+| `POST /api/flash` | Body `{"message": "Washing done", "seconds": 10, "icon": "mdi:washing-machine", "color": "#FFC107"}` — show a message across the six tubes, then go back to what was showing. `message` up to 255 characters, `seconds` up to 3600. Or `{"screen": "call", "seconds": 4}` to show a screen from the screens file instead (it needn't be in the rotation; unknown screen → 404). The same flash sent again before it ends only makes it last longer, without re-sending the tubes. |
+| `POST /api/pause` | Body `{"seconds": 600}` (optional) — hand the tubes back to the clock's own time display and send nothing until resumed or until the time is up. |
+| `POST /api/resume` | End a pause, a pinned screen or a message and go back to the rotation. |
+| `POST /api/next` | Next screen of the rotation, like the clock's button. |
+| `POST /api/rotation` | Body `{"enabled": false}` — pause the rotation (stays on the current screen); `true` resumes. |
+| `GET /preview/<screen>.png` | The rendered 810x240 PNG of a screen, for checking layouts without a clock. `?scale=2` zooms (1..8). |
+| `GET /firmware/<file>` | The HA Tubes firmware file the app offers to the clocks (the clock downloads it from here). |
+
+> [!WARNING]
+> The API has no login. Anyone on your network can change what the clock shows through
+> port 8098, and `/preview/` shows them your screens, including camera pictures. You can
+> clear the port in the app's **Network** settings, but the clocks need it to download
+> firmware updates.
+
+Every `POST` takes an optional `"clock": "<name>"`. Without it the request applies to every clock.
+
+### Example automation: show the doorbell camera when it rings
+
+With the [Tube Display integration](#actions-tube-display-integration):
+
+```yaml
+alias: Show the front door on the clock when the doorbell rings
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: tube_display.show_screen
+    data:
+      screen: doorbell
+      seconds: 30
+```
+
+Without the integration, add a `rest_command` once (Home Assistant has no API for creating these):
+
+```yaml
+rest_command:
+  tube_display_show:
+    url: "http://<app-hostname>:8098/api/show"
+    method: POST
+    content_type: "application/json"
+    payload: '{"screen": "doorbell", "seconds": 30}'
+```
+
+`<app-hostname>` is the hostname on the app's **Info** tab. If you installed the app from
+this repository it is `beb500c8-tube-display`.
+
+Then the automation:
+
+```yaml
+alias: Show the front door on the clock when the doorbell rings
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.doorbell
+    to: "on"
+actions:
+  - action: rest_command.tube_display_show
+```
 
 ## Troubleshooting
 
@@ -725,3 +642,6 @@ backups hold its options, including the clock's login.
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
 repository to Home Assistant, then install **Tube Display** from the app store.
+
+How the app talks to the clock, the editor's own API and the tests are described in
+[DEVELOPMENT.md](https://github.com/nict41/nict41-s-HA-Apps/blob/main/tube_display/DEVELOPMENT.md).

@@ -7,6 +7,19 @@ A terminal in the Home Assistant sidebar running
 ServiceNow Personal Developer Instance (PDI). Ask it about records, tables and
 scripts in plain language. It asks before it changes anything.
 
+## Contents
+
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [What Vibe can do](#what-vibe-can-do)
+- [How it works](#how-it-works)
+- [Privacy and security](#privacy-and-security)
+- [Files](#files)
+- [Troubleshooting](#troubleshooting)
+- [Backups and removal](#backups-and-removal)
+- [Installation](#installation)
+
 ## Requirements
 
 - A ServiceNow PDI, free from <https://developer.servicenow.com>, and an account
@@ -37,6 +50,8 @@ scripts in plain language. It asks before it changes anything.
 | `model` | _(blank)_ | Mistral model to use. Blank means Vibe's default. |
 | `terminal_font_size` | `14` | Font size of the terminal (10-24). |
 
+Restart the app after changing an option.
+
 ## What Vibe can do
 
 | Kind | Tools | Approval |
@@ -50,7 +65,7 @@ those prompts.
 
 Business rules, script includes and client scripts are records, so Vibe edits
 them with `create_record` and `update_record`. It cannot run background scripts
-or call Scripted REST endpoints.
+or call Scripted REST endpoints. Its web search and web page tools are always off.
 
 ### Shell and file tools
 
@@ -90,12 +105,9 @@ which you can reach with the File editor or Samba:
 - `audit.jsonl` has one line for each tool call, with tool and field names but not
   values.
 
-Vibe's history and sessions are in the app's private `/data` folder and are
-included in backups. Its `config.toml` is generated from the options at every
-start, so edits to it are lost.
-
-Uninstalling the app deletes `/data`. Home Assistant asks whether to delete the
-config folder as well.
+Vibe's history and sessions are in the app's private `/data` folder. Its
+`config.toml` is generated from the options at every start, so edits to it are
+lost.
 
 ## Troubleshooting
 
@@ -103,9 +115,20 @@ config folder as well.
 <https://developer.servicenow.com>, then run `sn-check` in the terminal. If it is
 awake, check the URL, username and password.
 
+**Vibe can't reach Mistral, or rejects the key.** Check `mistral_api_key`. The log
+warns at start if it is blank.
+
 **The terminal says Vibe exited.** Type `vibe` to start it again.
 
 **Vibe says it can't write or delete.** Check `read_only` and `allow_delete`.
+
+## Backups and removal
+
+The app's backups hold its options, Vibe's history and the config folder. The options
+include your Mistral key and ServiceNow password, so keep backups somewhere safe.
+
+Uninstalling the app deletes its options and Vibe's history. Home Assistant asks whether to
+delete the config folder as well. Nothing on the PDI is changed.
 
 ## Installation
 

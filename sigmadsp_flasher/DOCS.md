@@ -10,6 +10,26 @@ Home Assistant, using a USB adapter or the host's own I²C bus.
 > [Getting an image out of SigmaStudio](#getting-an-image-out-of-sigmastudio), and keep
 > the backup the app takes before each write.
 
+## Contents
+
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [Hardware](#hardware)
+- [Getting an image out of SigmaStudio](#getting-an-image-out-of-sigmastudio)
+- [Using the app](#using-the-app)
+- [API](#api)
+- [Home Assistant entity](#home-assistant-entity)
+- [Troubleshooting](#troubleshooting)
+- [Files, backups and removal](#files-backups-and-removal)
+- [Installation](#installation)
+
+## Requirements
+
+- A board that boots its SigmaDSP from an I²C EEPROM, and its schematic.
+- An FT232H USB adapter, or a Raspberry Pi wired to the board.
+- The EEPROM's address, size and page size, from the schematic and the chip's datasheet.
+
 ## Setup
 
 1. Install the app and open its **Configuration** tab before starting it. It starts with
@@ -20,24 +40,26 @@ Home Assistant, using a USB adapter or the host's own I²C bus.
 5. Take a backup, then do a dry run.
 6. Turn on `allow_write` when you are ready to flash.
 
-## Configuration
+## Options
 
-| Option | Default | Notes |
+| Option | Default | Description |
 | --- | --- | --- |
 | `adapter` | `mock` | `mock`, `ftdi` or `linux_i2c`. |
 | `i2c_bus` | `/dev/i2c-1` | Used by `linux_i2c` only. |
 | `ftdi_url` | `ftdi:///1` | Used by `ftdi` only. |
-| `i2c_frequency` | `100000` | Hz. Leave at 100 kHz unless the wiring is short and clean. |
+| `i2c_frequency` | `100000` | Used by `ftdi` only. Bus speed in Hz (10000-400000). Leave at 100 kHz unless the wiring is short and clean. |
 | `eeprom_address` | `0x50` | From the schematic. |
-| `eeprom_size` | `65536` | Total bytes. A 24LC512 is 65536. |
-| `eeprom_page_size` | `128` | From the datasheet — see the warning below. |
+| `eeprom_size` | `65536` | Total bytes. An image larger than this is refused. A 24LC512 is 65536. |
+| `eeprom_page_size` | `128` | From the datasheet. See the warning below. |
 | `eeprom_addr_width` | `2` | 2 for 24LC32 and larger, 1 for 24C01–24C16. |
 | `allow_write` | `false` | Must be on to write anything. |
-| `log_level` | `info` | How much detail to log. |
+| `log_level` | `info` | `debug`, `info`, `warning` or `error`. |
+
+Restart the app after changing an option.
 
 **Page size matters.** Real EEPROMs wrap a write within the page rather than
 carrying into the next one, so a page size set too large silently corrupts
-the image — the write appears to succeed and verification then fails at the
+the image. The write appears to succeed, and verification then fails at the
 first page boundary. Take the figure from the datasheet rather than guessing.
 
 **Address width matters too.** Set it to 1 on a device that wants 2 and every
@@ -52,16 +74,18 @@ A plain FT232H breakout works with `pyftdi`. Wire `AD0` to SCL, `AD1` and
 2.2–4.7 kΩ to 3V3 are usually already on the DSP board; add them if a probe
 finds nothing.
 
-Pass it through to the app by leaving `usb: true` in place (it is on by
-default). If `ftdi:///1` does not find it, set `log_level: debug` and check
-the app log, which lists what pyftdi can see.
+Plug it into the Home Assistant host before you start the app. If you have more
+than one FTDI device connected, `ftdi:///1` may pick the wrong one: unplug the
+others, or set `ftdi_url` to the adapter's own
+[pyftdi URL](https://eblot.github.io/pyftdi/urlscheme.html).
 
 ### Host I²C
 
 On a Pi wired directly to the programming header, set `adapter: linux_i2c`
-and `i2c_bus` to whichever `/dev/i2c-N` the header is on. The device has to
-exist on the host — if it does not, add it to the `devices:` list in
-`config.yaml`.
+and `i2c_bus` to whichever `/dev/i2c-N` the header is on. The app can only
+open `/dev/i2c-1`. I²C has to be
+turned on in the host's operating system first, or the app can't open the bus. For another bus, install the app from your own copy
+of this repository with that device added to `devices:` in `config.yaml`.
 
 ### What is not supported
 
@@ -72,7 +96,7 @@ your only dongle, an FT232H is a few pounds and is what this was written for.
 
 ## Getting an image out of SigmaStudio
 
-In SigmaStudio, the self-boot path is the second IC in the project — in the
+In SigmaStudio, the self-boot path is the second IC in the project. In the
 BDSP2.4uMAX demo it appears in the Link window as `IC 2 → E2Prom`. Build the
 project, then use **Action → Link Compile Download** followed by the
 self-boot export for that IC. Put the resulting file in
@@ -80,9 +104,9 @@ self-boot export for that IC. Put the resulting file in
 
 **Not yet verified:** which exact SigmaStudio export file constitutes the
 self-boot EEPROM image has not been verified against hardware here. The
-app treats a raw `.bin` (or Intel `.hex`) as the image and writes it
+app treats a raw `.bin` or `.eeprom` file (or Intel `.hex`) as the image and writes it
 byte-for-byte from offset 0. If your export is a `TxBuffer_IC_n.dat`, that is
-the *download* byte stream rather than a self-boot image — it carries the
+the *download* byte stream rather than a self-boot image. It carries the
 control-port framing the DSP expects over I²C, not the header format the
 self-boot ROM reads. Confirm which file you have before trusting a flash, and
 keep the pre-flash backup.
@@ -91,17 +115,19 @@ A safe way to find out: back up the EEPROM from a board that already boots
 correctly, and compare it against your export. If they match in structure,
 you have the right file.
 
-## Using it
+## Using the app
 
 The Ingress panel gives you, in order of how cautious they are:
 
-1. **Probe** — does anything ACK at the configured address, and what are its
-   first 16 bytes
-2. **Hex dump** — the first 256 bytes, for eyeballing
-3. **Back up EEPROM** — reads the whole device to
-   `/share/sigmadsp/backups/eeprom-<timestamp>.bin`
-4. **Dry run** — validates the image, takes a backup, writes nothing
-5. **Flash** — backs up, writes, verifies
+1. **Probe** checks that something answers at the configured address, and shows its
+   first 16 bytes.
+2. **Hex dump** shows the first 256 bytes.
+3. **Back up EEPROM** reads the whole device to
+   `/share/sigmadsp/backups/eeprom-<timestamp>.bin`.
+4. **Dry run** checks the image and takes a backup, but writes nothing to the board.
+5. **Flash** takes a backup, writes the image and verifies it.
+6. **Restore selected** writes a backup back and verifies it. It doesn't back up what
+   is there first.
 
 After a successful flash, **power cycle the board**. The self-boot ROM only
 reads the EEPROM at power-up, so nothing changes until it does.
@@ -113,6 +139,7 @@ an automation would drive it. Paths are relative to the Ingress base URL.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| `GET` | `/api/health` | Whether the app is running |
 | `GET` | `/api/status` | Configuration, last result, whether a flash is running |
 | `GET` | `/api/probe` | Does the device ACK |
 | `GET` | `/api/dump?offset=&length=` | Hex dump, up to 4096 bytes |
@@ -131,22 +158,26 @@ an automation would drive it. Paths are relative to the Ingress base URL.
 ```
 
 `confirm` must be `true` for a real write, and `allow_write` must be on in the
-app configuration. A dry run needs neither. The reply lists what happened
-step by step, and on a verification failure it includes `mismatch_offset` —
-the first byte that came back wrong.
+app configuration. A dry run needs neither. `backup` and `verify` are on unless you turn
+them off. The reply lists what happened
+step by step, and on a verification failure `result` is `verify_failed` and
+`mismatch_offset` is the first byte that came back wrong.
+
+`POST /api/restore` takes the same body, with the name of a backup as `image`. It always
+verifies, and it ignores `dry_run`: a restore always writes.
 
 ## Home Assistant entity
 
 `sensor.sigmadsp_flasher` carries the last result (`ok`, `verify_failed`,
 `dry_run`, `error`) with the adapter, image name, EEPROM address and whether
-writing is enabled as attributes. Publishing is best-effort: a missing
-Supervisor token or an HA restart never fails a flash.
+writing is enabled as attributes. It appears after the first flash, dry run or restore, and
+disappears when Home Assistant restarts, until the next one.
 
 ## Troubleshooting
 
 **Probe finds nothing.** Wrong address, missing pull-ups, no shared ground,
 or the dongle is not passed through. Check `/api/status` first to confirm
-which adapter is actually in use — `mock` always probes successfully.
+which adapter is actually in use. `mock` always probes successfully.
 
 **Verification fails at a page boundary.** `eeprom_page_size` is too large.
 
@@ -156,7 +187,7 @@ which adapter is actually in use — `mock` always probes successfully.
 power cycle, and confirm the board comes back. Then work out whether the image
 was the right file (see the caveat above) before trying again.
 
-## Files
+## Files, backups and removal
 
 ```text
 /share/sigmadsp/images/    image library (drop files here directly if you like)

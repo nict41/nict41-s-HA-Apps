@@ -2,176 +2,144 @@
 
 ![WordPress logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/wordpress/logo.png)
 
-Self-hosted WordPress for Home Assistant, built on the official
-[docker-library/wordpress](https://github.com/docker-library/wordpress) image
-(`wordpress:php8.3-apache`), with a **built-in MariaDB database server** —
-no other apps or external services needed.
+Runs a WordPress site on Home Assistant, using the official
+[WordPress image](https://github.com/docker-library/wordpress) with PHP 8.3. A database
+server is built in, so you need no other apps.
 
-## Quickstart
+## Contents
 
-1. Install the app and start it. No configuration is required: with the
-   default (empty) `db_host`, the app runs its own MariaDB server
-   internally and creates the WordPress database and user automatically on
-   first start.
-2. Open the **Web UI** (or `http://<home-assistant-host>:8080`) and finish
-   the normal WordPress installation wizard (site title, admin user, etc.).
+- [Setup](#setup)
+- [Options](#options)
+- [Opening the site from the internet](#opening-the-site-from-the-internet)
+- [Application passwords](#application-passwords)
+- [Backups and restoring](#backups-and-restoring)
+- [Using an external database](#using-an-external-database)
+- [Updates](#updates)
+- [Troubleshooting](#troubleshooting)
+- [Installation](#installation)
 
-Everything lives in the app's own persistent storage: the WordPress
-installation in `/data/wordpress`, the database in `/data/mysql`, and daily
-database dumps in `/data/backups`. The auto-generated database password is
-kept at `/data/.db_password` — you normally never need it (you can also set
-your own via the `db_password` option instead).
+## Setup
 
-## Configuration
+1. Start the app. No options are needed: it creates its database and password by itself.
+2. Open `http://<home-assistant-host>:8080`.
+3. Straight away, choose a language and follow WordPress's own setup to create your admin
+   user. Until you do, anyone who can open that address can set up the site instead.
 
-| Option | Required | Description |
+To use another port, change it in the app's **Network** settings.
+
+## Options
+
+| Option | Default | Description |
 |---|---|---|
-| `db_host` | no | Leave **empty** to use the built-in database server (recommended). Set to a hostname (e.g. `core-mariadb`) to use an external MySQL/MariaDB server instead — see [External database](#external-database-advanced). |
-| `db_port` | no | Port of the external database server. Default `3306`. Ignored when using the built-in database. |
-| `db_name` | yes | Database name to use for WordPress. Default `wordpress`. |
-| `db_user` | yes | Database user. Default `wordpress`. |
-| `db_password` | no | Password for the database user. Required when `db_host` is set; with the built-in database, leave empty to auto-generate one. |
-| `table_prefix` | yes | WordPress table prefix. Default `wp_`. |
-| `locale` | no | WordPress locale to install, e.g. `de_DE`. Leave unset for English. |
-| `debug` | no | Enable `WP_DEBUG`. Default `false`. |
-| `config_extra` | no | Raw PHP injected into `wp-config.php` for advanced settings (e.g. `define('WP_MEMORY_LIMIT', '256M');`). Applied on the next restart, even on an existing install. |
+| `db_host` | _(blank)_ | Blank uses the built-in database (recommended). Set a host name to use [an external one](#using-an-external-database). |
+| `db_port` | `3306` | Port of the external database. Ignored with the built-in one. |
+| `db_name` | `wordpress` | Name of the database. |
+| `db_user` | `wordpress` | Database user. |
+| `db_password` | _(blank)_ | Password for that user. Required with an external database. Blank with the built-in one means the app makes its own, kept in `/data/.db_password`. |
+| `table_prefix` | `wp_` | Start of every WordPress table's name. |
+| `locale` | _(blank)_ | Has no effect in this version. Choose the language in WordPress's setup, or later under **Settings → General → Site Language**. |
+| `debug` | `false` | Turn on WordPress's debug mode (`WP_DEBUG`). |
+| `config_extra` | _(blank)_ | PHP added to `wp-config.php`, for example `define('WP_MEMORY_LIMIT', '256M');`. A mistake here can stop the site from loading. |
 
-## Backups & restore
+Restart the app after changing an option.
 
-Home Assistant's normal app backups include everything: the WordPress
-files, the database, and the dumps.
+> [!WARNING]
+> Don't change `db_name` or `table_prefix` once the site exists. WordPress would look for
+> its content under the new name, find nothing and offer to set up a new site. Changing
+> the option back brings the old one back.
 
-Because a backup can be taken while the database is running, the app also
-writes a compressed SQL dump of the built-in database to `/data/backups/`
-on every start and once a day while running (the newest 7 are kept). This
-guarantees every backup contains a restorable copy of your site's content
-even in the unlikely case the raw database files inside it were copied
-mid-write.
+## Opening the site from the internet
 
-Restore paths:
+The app serves plain HTTP on its own port, and isn't available through the Home Assistant
+sidebar because WordPress puts its full address in every link.
 
-- **Normal case**: restoring a Home Assistant backup restores the whole
-  site — nothing else to do.
-- **Automatic disaster recovery**: if the app ever starts with a fresh
-  (missing/empty) database directory but finds dumps in `/data/backups`, it
-  automatically restores the newest one and says so in the log. (To reset
-  the site on purpose instead, delete `/data/backups` along with
-  `/data/mysql`.)
-- **Manual restore / import**: place a dump named `wordpress-restore.sql`
-  (or `.sql.gz`) in Home Assistant's `share` folder and restart the app.
-  It is imported into the WordPress database and the file is renamed to
-  `*.imported-<timestamp>` so it doesn't run twice.
+For HTTPS, use a reverse proxy or tunnel, such as Nginx Proxy Manager or Cloudflare
+Tunnel. WordPress also has to be told that visitors arrive over HTTPS. Put this in
+`config_extra`:
 
-The manual import is also the **migration path from an external database to
-the built-in one**: dump your external database (e.g. from the MariaDB app:
-`mysqldump wordpress > /share/wordpress-restore.sql`), clear `db_host` in
-this app's configuration, and restart.
+```php
+if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
+    $_SERVER['HTTPS'] = 'on';
+}
+```
 
-## External database (advanced)
+Then set both addresses under **Settings → General** in WordPress to the public one.
 
-If you prefer to keep the database in a separate service (for example the
-official **MariaDB** app, or any external MySQL-compatible server), set `db_host`, `db_password` and the
-other `db_*` options:
+## Application passwords
 
-1. Install the MariaDB app and start it.
-2. In the MariaDB app's configuration, add a database (e.g. `wordpress`)
-   and a login (e.g. user `wordpress` with a strong password) for that
-   database.
-3. Note the MariaDB app's hostname. Apps reach each other on the
-   internal Docker network using `core-mariadb` (or whichever slug the
-   database app uses) as the hostname.
-4. Set `db_host` to that hostname and fill in `db_password` (and the other
-   `db_*` options if you changed them).
+Jetpack and other tools that use the WordPress API sign in with application passwords.
+WordPress hides that feature on sites without HTTPS.
 
-**Upgrading from 1.0.0 with an external database: nothing changes.** Your
-saved `db_host`/`db_password` keep working exactly as before; the built-in
-server only starts when `db_host` is empty. The startup dumps and
-auto-restore only apply to the built-in database.
+- **With HTTPS:** follow the section above, and open the site at its public address.
+- **Only on your own network:** set `config_extra` to
+  `define('WP_ENVIRONMENT_TYPE', 'local');` and restart the app.
 
-## Networking
+## Backups and restoring
 
-The app exposes WordPress directly on port `8080` (configurable from the
-app's **Network** tab). Home Assistant Ingress is intentionally not used:
-WordPress generates absolute URLs for assets, links and the admin area, which
-does not work well behind Ingress's path-prefixed proxy.
+The app's backups in Home Assistant hold the whole site: WordPress, your uploads and the
+database.
 
-If you need HTTPS, put this app behind a reverse proxy app (e.g. Nginx
-Proxy Manager) rather than relying on Ingress.
+The files of a running database can't always be restored from a copy, so the app also
+writes a compressed dump of the built-in database at every start and once a day. It keeps
+the newest seven in `/data/backups`, inside the same backup.
 
-### Application Passwords (e.g. for Jetpack)
-
-WordPress core hides the Application Passwords feature (used by Jetpack and
-other tools that authenticate against the REST API) unless the site is
-served over HTTPS or its environment type is `local`. Fix depends on how
-you access the site:
-
-- **LAN-only access** (e.g. `http://<home-assistant-host>:8080`, no real
-  HTTPS anywhere): set `config_extra` to
-  `define('WP_ENVIRONMENT_TYPE', 'local');` and restart.
-- **Behind a reverse proxy or tunnel that terminates real HTTPS**
-  (Cloudflare Tunnel, Nginx Proxy Manager, etc.): the proxy talks to this
-  app over plain HTTP internally, so WordPress needs to trust the
-  `X-Forwarded-Proto` header it sets to know the original request was
-  HTTPS. Set `config_extra` to:
-
-  ```php
-  if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
-      $_SERVER['HTTPS'] = 'on';
-  }
-  ```
-
-  Then manage Application Passwords (and use Jetpack) via the site's real
-  public URL, not the LAN IP - the REST API calls this feature relies on
-  are built from WordPress's configured **Site Address**
-  (Settings → General), so they only succeed when accessed at that same
-  URL.
-
-`config_extra` is applied on every restart (including on an existing
-install, not just when the site is first created) - no rebuild needed.
-
-## Persistent storage
-
-The entire WordPress installation (core files, themes, plugins and uploads
-in `wp-content`) is stored under the app's own persistent `/data`
-directory, so it survives app restarts and updates — as are the built-in
-database (`/data/mysql`) and its dumps (`/data/backups`). All of it is
-included in the app's backups.
+- **Restoring:** restore the app's backup in Home Assistant. Nothing else is needed.
+- **If the database files are missing:** the app loads the newest dump by itself, and says
+  so in the log.
+- **Loading a dump of your own:** name it `wordpress-restore.sql` or
+  `wordpress-restore.sql.gz`, put it in Home Assistant's `share` folder and restart the
+  app. It goes into the built-in database, replacing any tables with the same names. The
+  file is then renamed so it isn't loaded twice.
 
 > [!CAUTION]
 > Uninstalling the app deletes the whole site, including the dumps. Make a Home
 > Assistant backup first, and check that it finished.
 
-WordPress core updates (via the in-admin updater or plugin/theme updates)
-are written there directly and persist normally. Updating this app
-itself only changes the underlying PHP/Apache/WordPress-core base image; it
-does not touch your existing `/data` content.
+## Using an external database
 
-## Updating the bundled WordPress/PHP version
+1. In your MySQL or MariaDB server, create a database and a user that can use it. In the
+   MariaDB app, add both to its configuration.
+2. Set `db_host` to the server's host name. For the official MariaDB app that is
+   `core-mariadb`.
+3. Set `db_password`, and `db_name` and `db_user` if you chose other names.
+4. Restart the app.
 
-This app tracks the `php8.3-apache` tag of the official image. To pick up
-a different PHP version, edit the `FROM` line in the app's `Dockerfile`
-and rebuild.
+The dumps described above cover only the built-in database, so back up the external one
+separately.
+
+**Moving to the built-in database:** export the external one as SQL, save it as
+`wordpress-restore.sql` in the `share` folder, clear `db_host` and restart the app.
+
+## Updates
+
+WordPress, its themes and its plugins are part of your site, so update them from
+WordPress's own **Dashboard → Updates**. Updating the app brings a newer PHP, web server
+and database server, and leaves your site as it is.
 
 ## Troubleshooting
 
-- **Built-in database fails to start**: check the app log — the most
-  common cause on small boards is running out of memory (the bundled
-  MariaDB is tuned small, roughly 150–250 MB). The log shows MariaDB's own
-  error messages on startup.
-- **"Error establishing a database connection"** (external database):
-  double-check `db_host`, `db_port`, `db_name`, `db_user` and `db_password`
-  against what you configured in your MariaDB/MySQL app, and make sure
-  that app is running.
-- App logs show whether it is still waiting for an external database to
-  become reachable on startup.
-- **Downgrading to 1.0.0**: version 1.0.0 requires an external `db_host`,
-  so after a downgrade the app refuses to start until one is configured.
-  Your data in `/data/mysql` and `/data/backups` is left untouched, and
-  re-upgrading resumes normally.
+**"Error establishing a database connection".** With an external database, check the
+`db_` options and that the server is running. The app waits up to a minute for it at
+start, and the log says if it gave up.
+
+**The built-in database doesn't start.** The log shows its own error message. On a small
+device, the usual cause is too little memory: it needs roughly 150–250 MB.
+
+**WordPress shows its setup page instead of the site.** `db_name`, `table_prefix` or
+`db_host` has changed. Put the old value back and restart.
+
+**The site's links go to an old address.** WordPress stores its address in the database.
+Correct it under **Settings → General**. If you can't reach that page, set the address
+with two lines in `config_extra`, using your own:
+
+```php
+define('WP_HOME', 'http://192.168.1.10:8080');
+define('WP_SITEURL', 'http://192.168.1.10:8080');
+```
+
+**The site broke after a change to `config_extra`.** Clear the option and restart the app.
 
 ## Installation
 
-See the [repository README](https://github.com/nict41/nict41-s-HA-Apps)
-to add this repository to Home Assistant, then install **WordPress**
-from the app store. No database setup is needed — the app is fully
-self-contained out of the box.
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **WordPress** from the app store.
