@@ -78,7 +78,7 @@ work differently here:
 
 | Option | Default | Description |
 |---|---|---|
-| `log_level` | `info` | How much detail the app logs: `trace`, `debug`, `info`, `warning`, `error` or `fatal`. |
+| `log_level` | `info` | Reserved for how much detail the app logs. It has no effect in this version. |
 
 ## Direct access
 

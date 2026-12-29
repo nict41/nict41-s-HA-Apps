@@ -10,6 +10,18 @@ before they cause failed backups or missing files.
 It is named after "NAS1", the drive it was written for, and that name is fixed in
 the entity. It works with any USB device: set `usb_port` to the port yours uses.
 
+## Contents
+
+- [When it helps](#when-it-helps)
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [The entity](#the-entity)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Backups and removal](#backups-and-removal)
+- [Installation](#installation)
+
 ## When it helps
 
 Some USB enclosures lose their data connection for a moment while the drive stays
@@ -29,8 +41,10 @@ replacing.
 
 ## Setup
 
-1. Set `usb_port` to your drive's port.
-2. Start the app and open its **Log** tab. You should see it watching the port,
+1. On the app's **Info** tab, turn **Protection mode** off. Home Assistant needs this
+   before it gives the app the hardware access described in [How it works](#how-it-works).
+2. Set `usb_port` to your drive's port.
+3. Start the app and open its **Log** tab. You should see it watching the port,
    publishing its MQTT discovery message, and reporting the link as connected:
 
    ```text
@@ -39,8 +53,8 @@ replacing.
    NAS1 USB 2-1 is connected (as of ...).
    ```
 
-3. In Home Assistant, check that **NAS1 USB Link** exists and shows **OK**.
-4. To test it, make sure nothing is using the drive, then unplug it. The entity
+4. In Home Assistant, check that **NAS1 USB Link** exists and shows **OK**.
+5. To test it, make sure nothing is using the drive, then unplug it. The entity
    should change to **Problem** within the poll interval, and clear when you plug
    it back in.
 
@@ -74,6 +88,11 @@ to enter.
 | Device | **NAS1** |
 | State | **Problem** (`on`) when the link is down, **OK** (`off`) when it is up |
 | Attribute | `last_change`: when the link last changed, in UTC |
+
+> [!NOTE]
+> The entity keeps its last state while the app is stopped, so **OK** only means something
+> while the app is running. Turn on **Watchdog** on the app's **Info** tab to have Home
+> Assistant restart it if it stops unexpectedly.
 
 ### Example: notify when the link drops
 
@@ -110,7 +129,7 @@ The app checks whether the folder `/sys/bus/usb/devices/<usb_port>` exists. It i
 there while the device is connected and disappears when the link drops.
 
 This only reads from the host, so the app needs `full_access` to see the host's USB
-devices, but no Docker API, helper container or host process access.
+devices. It never writes to them, and needs no Docker API, helper container or host process access.
 
 ## Troubleshooting
 
@@ -124,6 +143,17 @@ Mosquitto broker app, then start this one again.
 
 **The entity always shows Problem.** `usb_port` probably names an empty socket.
 Check it as described in [Finding the USB port](#finding-the-usb-port).
+
+**The link drops often.** Try another cable first, then another socket, ideally on the
+computer itself rather than a hub. If it continues, suspect the enclosure.
+
+## Backups and removal
+
+The app stores nothing except its two options.
+
+The entity stays in Home Assistant after you uninstall the app, because its discovery
+message is kept by the MQTT broker. To remove it, open **Settings → Devices & services →
+MQTT**, choose the **NAS1** device and delete it.
 
 ## Installation
 

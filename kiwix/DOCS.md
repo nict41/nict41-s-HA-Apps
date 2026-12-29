@@ -2,19 +2,35 @@
 
 ![Kiwix logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/kiwix/logo.png)
 
-Browse, download and serve offline Wikipedia (and other ZIM) archives, stored
-on a network share rather than on Home Assistant's own disk.
+Browse, download and read offline copies of Wikipedia and other sites in the Home
+Assistant sidebar. The archives are stored on a network share, not on Home Assistant's own
+disk. The app combines [kiwix-serve](https://wiki.kiwix.org/wiki/Kiwix-serve) with a
+library manager.
 
-The app packages [kiwix-serve](https://wiki.kiwix.org/wiki/Kiwix-serve) and
-adds a manager UI on top of it, all inside a single sidebar panel: pick an
-archive from the Kiwix catalog, watch it download onto your NAS, choose which
-archives are served, and read them — without leaving Home Assistant, and
-without a single Docker or CLI command.
+## Contents
 
-## Before you start: ZIM files are large
+- [Requirements](#requirements)
+- [How large the archives are](#how-large-the-archives-are)
+- [Setup](#setup)
+- [Reading from other devices](#reading-from-other-devices)
+- [Options](#options)
+- [Download speed and scheduling](#download-speed-and-scheduling)
+- [Storage](#storage)
+- [Troubleshooting](#troubleshooting)
+- [Backups and removal](#backups-and-removal)
+- [How it works](#how-it-works)
+- [Installation](#installation)
+
+## Requirements
+
+- A network share, such as a folder on a NAS, that Home Assistant can write to.
+- Enough free space on it for the [archives you choose](#how-large-the-archives-are).
+- Internet access to browse and download. Reading works offline.
+
+## How large the archives are
 
 A ZIM archive is an entire wiki in one file. Check the size before you press
-**Download** — these are the current English Wikipedia editions:
+**Download**. As a guide, these are recent English Wikipedia editions:
 
 | Edition | Flavour | Size |
 |---|---|---|
@@ -25,17 +41,13 @@ A ZIM archive is an entire wiki in one file. Check the size before you press
 | Top 1M articles | No pictures | **17 GB** |
 | Best 45,000 articles (WP1 0.8) | Full, with images | **8.5 GB** |
 
-If space on the share is at all tight, take the **no-pic** or **mini**
-flavour, or one of the smaller selections — the text of every article is
-still there. The app refuses to start a download that doesn't fit in the free
-space it can see on the share, but it can't stop you filling the share with
-several archives over time.
+If space is tight, take the **no pictures** edition, which has the full text of every
+article, or **mini**, which has only the introductions. The app won't start a download that
+doesn't fit in the space left on the share, but several archives can still fill it over
+time.
 
-Downloads are resumable and restartable: an interrupted transfer keeps its
-`.part` file and picks up where it left off, including after the app is
-updated or Home Assistant reboots. A 124 GB download surviving a restart is
-normal rather than a disaster - nothing needs re-fetching but the last few
-seconds.
+An interrupted download continues where it left off, even after an app update or a
+restart, and fetches at most the last few seconds again.
 
 ## Setup
 
@@ -46,9 +58,8 @@ storage** and add the share the archives should live on, with **Usage** set
 to **Media**. Home Assistant mounts it at `/media/<share name>` and this app
 is given access to it (`media:rw`).
 
-Nothing is stored on the Home Assistant machine itself except a few kilobytes
-of bookkeeping — the archives live only on the share, and are read from it
-directly while they are served.
+Only a few kilobytes of settings are stored on the Home Assistant machine. The archives
+stay on the share and are read from there.
 
 ### 2. Point the app at a folder on the share
 
@@ -108,20 +119,24 @@ Use **Serve** / **Stop serving** on the Library tab to control which archives ar
 searchable and readable. Changes take effect immediately, without restarting
 anything.
 
-### 6. Optional: read from other devices on your network
+## Reading from other devices
 
 Out of the box the archives can only be read from the Home Assistant panel.
 To let other devices on your LAN read them too, without logging in to
 Home Assistant, open the app's **Configuration** tab, go to **Network**, and
 enter a port for **8080/tcp** (8080 is fine if nothing else on the host
-uses it). Save and the app restarts.
+uses it). Save, then restart the app.
 
 Then open `http://<home-assistant-ip>:<port>/` on any device: it's the
 standard kiwix-serve library page with search. Kiwix's own apps (Android,
 iOS, desktop) can also add it as a remote library using the same address.
 The Library tab shows "LAN reader on port …" while it's running.
 
-Things to know:
+> [!WARNING]
+> Port `8099` on the same page is different: it opens the **manager**, where anyone can
+> download and delete archives without logging in. Leave it blank.
+
+About the LAN reader:
 
 - **There is no login.** Anyone who can reach that port can read every
   archive you serve. Only do this on a network you trust, and don't forward
@@ -173,23 +188,6 @@ More connections is not always faster: mirrors rate-limit per connection, so
 happier with 1-2. If a mirror refuses range requests, the download quietly
 falls back to a single connection.
 
-## How it works
-
-`kiwix-serve` runs inside the app on loopback only and is never exposed as a
-port. (The optional LAN reader in step 6 is a separate kiwix-serve.) The manager
-reverse-proxies it under the panel's own `/kiwix` path, so reading an article
-goes through Home Assistant's authentication exactly like the rest of the panel.
-
-Because kiwix-serve writes absolute links into the pages it serves, it is
-started with Home Assistant's ingress path as its URL root
-(`--urlRootLocation`), which is also why the reader only works from the
-sidebar and not over the app's optional direct port. The LAN reader is
-started at the plain URL root instead, so its links work on its own port.
-
-The list of served archives is written to a kiwix library XML file that
-kiwix-serve watches (`--monitorLibrary`), so serving and un-serving take effect
-without a restart.
-
 ## Storage
 
 - `/media/<zim_path>/*.zim` — the archives, on your share.
@@ -200,9 +198,6 @@ without a restart.
 - `/data/state.json`, `/data/library.xml`, `/data/downloads.json`,
   `/data/settings.json` — which archives are served, the download list and
   your in-app settings (a few kilobytes, on Home Assistant's own disk).
-
-The app's backups hold only the `/data` files, not the archives. Uninstalling the
-app deletes `/data` and leaves the archives on your share.
 
 ## Troubleshooting
 
@@ -236,4 +231,32 @@ editions are replaced every month or two. Delete it and download the current
 edition; resuming into a different edition's file would corrupt it.
 
 **The catalog won't load.** Browsing needs internet access; archives already
-on the share keep working offline, which is rather the point.
+on the share keep working offline.
+
+## Backups and removal
+
+The app's backups hold its options, the download list and your settings, but not the
+archives. Uninstalling the app deletes those and leaves the archives on your share. Delete
+them there if you no longer want them.
+
+## How it works
+
+`kiwix-serve` runs inside the app on loopback only and is never exposed as a
+port. (The optional [LAN reader](#reading-from-other-devices) is a separate kiwix-serve.) The manager
+reverse-proxies it under the panel's own `/kiwix` path, so reading an article
+goes through Home Assistant's authentication exactly like the rest of the panel.
+
+Because kiwix-serve writes absolute links into the pages it serves, it is
+started with Home Assistant's ingress path as its URL root
+(`--urlRootLocation`), which is also why the reader only works from the
+sidebar and not over the app's optional direct port. The LAN reader is
+started at the plain URL root instead, so its links work on its own port.
+
+The list of served archives is written to a kiwix library XML file that
+kiwix-serve watches (`--monitorLibrary`), so serving and un-serving take effect
+without a restart.
+
+## Installation
+
+See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this
+repository to Home Assistant, then install **Kiwix** from the app store.

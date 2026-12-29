@@ -3,6 +3,12 @@
 How the app connects upstream's server to Home Assistant, for anyone changing it. To
 use the app, see [DOCS.md](DOCS.md).
 
+## Why it runs a development server
+
+The app runs upstream's Vite development server, not a production build. Every live-data
+proxy (OpenSky, CelesTrak, CCTV, FIRMS, TomTom, Overpass, GBFS, adsb.lol and terrain) is
+registered as development-server middleware, so a production build would lose them.
+
 ## Two ways in, one server
 
 Home Assistant serves apps from `/api/hassio_ingress/<token>/`, so the app has

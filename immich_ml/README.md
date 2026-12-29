@@ -8,12 +8,12 @@ A standalone [Immich](https://immich.app/) machine-learning sidecar using Intel 
 
 ## Features
 
-- Runs the official `immich-machine-learning` `-openvino` image unmodified
+- Runs the official `immich-machine-learning` `-openvino` image, with Immich's own code unchanged
 - Add it as the first machine-learning URL in Immich and keep the built-in one as a fallback
 - Models are cached in the app's persistent storage
 
 > [!NOTE]
-> amd64 only, and needs an Intel iGPU at `/dev/dri`. This is not an Immich server on its own.
+> amd64 only, and needs an Intel iGPU at `/dev/dri`. This is not an Immich server on its own, and its version has to match your server's.
 
 ## Documentation
 
