@@ -200,7 +200,7 @@ is finished automatically, with `cancelled` in its name.
 | Method | Path | Form fields | What it does |
 |---|---|---|---|
 | POST | `/start` | `job_id` | Starts a job. An unfinished job with the same name is cleared. |
-| POST | `/frame` | `job_id`, `percent` (0-100), `image_url` | Adds a frame. A second frame for the same percent replaces the first. |
+| POST | `/frame` | `job_id`, `percent` (0-100), `image_url` (`http://` or `https://`) | Adds a frame. A second frame for the same percent replaces the first. |
 | POST | `/finish` | `job_id` | Builds the GIF. |
 | GET | `/gifs` | | Lists the finished GIFs. |
 | GET | `/jobs` | | Lists the captures in progress. |
@@ -212,9 +212,10 @@ A `job_id` can have letters, digits, `_` and `-`, up to 128 characters.
 copying is off or failed.
 
 > [!WARNING]
-> The app has no login on port 8099. Anyone on your network can open the gallery, change its
-> settings and use the API there. The automations above don't need that port, so clear it
-> in the app's **Network** settings. The sidebar keeps working.
+> Port 8099 has no login, so it is off by default. If you turn it on in the app's **Network**
+> settings, anyone on your network can open the gallery, change its settings and use the API.
+> The sidebar and the automations above don't need it. If you installed the app before
+> version 0.6.4 the port may still be on, so clear it there.
 
 ## Troubleshooting
 
