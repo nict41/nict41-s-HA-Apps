@@ -12,9 +12,10 @@ There's deliberately no `input_text` helper here: helpers are config-entry
 -backed and only creatable through Home Assistant's websocket config-flow
 API, which has no precedent in this codebase (everything here is plain
 synchronous `urllib`). Instead, each automation derives the shared job_id
-from the print-status sensor's own `last_changed` timestamp - stable for
-the whole "printing" episode, since it only moves on a state-*value*
-change, and behaviorally equivalent to a helper holding the same value.
+from the time the print-status sensor changed to "printing": its own
+`last_changed` timestamp, which only moves on a state-*value* change. The
+finish automation runs after the next such change, so it reads that time from
+the trigger's previous state instead.
 
 Hostname is never threaded into any of this: the automations call
 rest_commands by their Home Assistant service/action name
@@ -90,6 +91,9 @@ def frame_automation_config(
         "alias": "Timelapse: capture frame",
         "trigger": [{"trigger": "state", "entity_id": print_progress_entity}],
         "condition": [
+            # Progress can still change after the print ends (a late 100 %, or
+            # a reset to 0). That frame would start a stray job of its own.
+            {"condition": "state", "entity_id": print_status_entity, "state": "printing"},
             {
                 "condition": "template",
                 "value_template": "{{ trigger.to_state.state | int(0) != trigger.from_state.state | int(0) }}",
@@ -119,7 +123,10 @@ def finish_automation_config(print_status_entity: str) -> dict:
         "action": [
             {
                 "action": "rest_command.timelapse_finish",
-                "data": {"job_id": f"{{{{ states.{print_status_entity}.last_changed.strftime('%Y%m%d_%H%M%S') }}}}"},
+                # The status has already changed to "completed" here, so its own
+                # last_changed is the end of the print. from_state still has
+                # the start, which is what the other two automations used.
+                "data": {"job_id": "{{ trigger.from_state.last_changed.strftime('%Y%m%d_%H%M%S') }}"},
             }
         ],
     }

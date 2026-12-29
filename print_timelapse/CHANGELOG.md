@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.3
+
+- Fixed: finished prints now get their GIF straight away. The finish automation
+  sent the wrong `job_id`, so the GIF only appeared about two hours later, labelled
+  `cancelled`.
+- Fixed: a progress change after the print has ended no longer starts a stray
+  one-frame timelapse.
+- **To get both fixes, open the Help page and create the automations again.** If you
+  copied the YAML by hand, copy the new version. Automations that use your own
+  helper for `job_id` are not affected.
+
 ## 0.6.2
 
 - Dependency updates: jinja2 3.1.6 (security fixes); tests run on Pillow 13.
