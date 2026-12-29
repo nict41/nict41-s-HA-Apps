@@ -287,6 +287,12 @@ The `?.let` keeps debug builds working when no keystore is supplied.
 | `/data/jobs` | Build logs |
 | `/data/keystores` | Signing keystores |
 
+> [!CAUTION]
+> Uninstalling the app deletes everything in `/data`, **including your signing
+> keystores**. Without its keystore you can't release an update to an app that people
+> already have installed. Make a backup of this app before you uninstall it. The
+> folders in `/share` stay.
+
 ## Troubleshooting
 
 **MCP requests fail with HTTP 503.** `mcp_token` is missing or shorter than 32

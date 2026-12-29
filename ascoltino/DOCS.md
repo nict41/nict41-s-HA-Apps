@@ -70,6 +70,13 @@ service. Telegram itself carries the messages in both directions, as with any bo
 
 Set `allowed_chat_ids`. If you leave it empty, anyone who finds the bot can use it.
 
+## Backups and removal
+
+The app's backups hold its options, including the bot token, and its message log.
+Downloaded speech models are left out and are fetched again when needed. Uninstalling
+the app deletes all of it. The bot itself stays on Telegram until you delete it with
+[@BotFather](https://t.me/BotFather).
+
 ## Installation
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps) to add this

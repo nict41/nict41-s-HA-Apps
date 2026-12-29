@@ -94,6 +94,9 @@ Vibe's history and sessions are in the app's private `/data` folder and are
 included in backups. Its `config.toml` is generated from the options at every
 start, so edits to it are lost.
 
+Uninstalling the app deletes `/data`. Home Assistant asks whether to delete the
+config folder as well.
+
 ## Troubleshooting
 
 **The log says the PDI check failed.** PDIs go to sleep when unused. Wake yours at

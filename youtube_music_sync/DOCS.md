@@ -170,7 +170,7 @@ The scan found nothing, so every entry will look new. Almost always the wrong
 
 **"Sign in to confirm you're not a bot"**
 Export a `cookies.txt` from a browser logged into YouTube, drop it in
-`/addon_configs/youtube_music_sync/`, and set `cookies_file: cookies.txt`.
+`/addon_configs/<slug>/`, and set `cookies_file: cookies.txt`.
 Raising `sleep_between_downloads` and setting a `rate_limit` helps too.
 
 **Tracks downloaded that are already owned**
@@ -226,9 +226,14 @@ SponsorBlock segments, embedding artwork - with no network activity at all. If a
 `download_timeout_minutes`.
 
 **Starting over**
-Delete the app's `/data/state.db` (uninstall/reinstall) to clear the
-download history and library cache. Files already in the library are untouched
+Uninstall the app and install it again. That deletes its private data, which
+clears the download history and library cache. Files already in the library are untouched
 and will simply be re-recognised on the next scan.
+
+## Backups and removal
+
+The app's backups hold its options, download history and `cookies.txt`, but not your
+music. Uninstalling the app deletes the history and leaves the music where it is.
 
 ## Installation
 

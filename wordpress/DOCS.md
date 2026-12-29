@@ -135,7 +135,11 @@ The entire WordPress installation (core files, themes, plugins and uploads
 in `wp-content`) is stored under the app's own persistent `/data`
 directory, so it survives app restarts and updates — as are the built-in
 database (`/data/mysql`) and its dumps (`/data/backups`). All of it is
-included in Home Assistant's normal app backups/snapshots.
+included in the app's backups.
+
+> [!CAUTION]
+> Uninstalling the app deletes the whole site, including the dumps. Make a Home
+> Assistant backup first, and check that it finished.
 
 WordPress core updates (via the in-admin updater or plugin/theme updates)
 are written there directly and persist normally. Updating this app

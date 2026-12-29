@@ -171,10 +171,13 @@ client slots clears within about a minute.
 ## Your settings
 
 Printers, presets and dialog shortcuts are kept in the app's config folder,
-`/addon_configs/<slug>_elegoo_slicer`. They survive restarts and updates.
+`/addon_configs/<slug>_elegoo_slicer`. They survive restarts and updates, and are
+included in the app's backups.
 
 > [!IMPORTANT]
-> Uninstalling the app deletes them. You never need to uninstall it to update.
+> When you uninstall the app, Home Assistant asks whether to delete its
+> configuration folder too. Leave that off to keep your presets. You never need to
+> uninstall the app to update it.
 
 ## Troubleshooting
 

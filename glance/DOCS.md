@@ -83,6 +83,12 @@ YAML is strict about indentation, so use spaces rather than tabs.
 
 **A change doesn't show.** Restart the app, then reload the page.
 
+## Backups and removal
+
+`glance/glance.yml` is in your Home Assistant configuration folder, so it is part of
+Home Assistant's own backups, not the app's. It stays there when you uninstall the
+app. Delete the `glance` folder yourself if you no longer want it.
+
 ## Installation
 
 See the [repository README](https://github.com/nict41/nict41-s-HA-Apps)

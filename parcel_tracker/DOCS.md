@@ -206,7 +206,7 @@ leave out `api_base`.
 - Your email is read directly by the app, over IMAP. Emails are not sent anywhere.
 - Tracking numbers are sent to the providers you set up.
 - Parcels and sync history are kept in `/data/parcels.db`, and are included in the app's
-  backups.
+  backups. Uninstalling the app deletes them.
 
 ## Troubleshooting
 

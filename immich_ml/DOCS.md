@@ -99,7 +99,8 @@ Downloaded ML models (multi-GB) are cached in the app's own persistent
 `/data` directory (`MACHINE_LEARNING_CACHE_FOLDER`), so they survive app
 restarts and updates and aren't re-downloaded every time the app starts -
 unlike the upstream image's own default cache location, which isn't
-persisted at all outside this app's storage.
+persisted at all outside this app's storage. They are included in the app's
+backups, which makes those large. Uninstalling the app deletes them.
 
 ## Keeping the version in step with your Immich server
 
@@ -177,6 +178,6 @@ versions. To pick up that kind of change: **uninstall the app, then
 reinstall it** (not just "Rebuild") - this guarantees Supervisor re-reads
 the current `config.yaml` in full, including things like `devices`, that
 a plain rebuild isn't guaranteed to reconcile for an already-installed
-app at an unchanged version. Do **not** select "delete data" when
-uninstalling, so the downloaded models under `/data` survive and don't
-need re-downloading.
+app at an unchanged version. Uninstalling deletes the app's
+private `/data` folder, so note your options first, and expect the models to
+download again.

@@ -226,9 +226,12 @@ System → Storage**. The app's log gives the reason.
 ## Storage
 
 - `/data/current/<job_id>/` — frames for an in-progress print.
-- `/data/archive/` — finished GIFs, kept permanently.
+- `/data/archive/` — finished GIFs, kept until you delete them.
 - `/media/<gif_export_path>/` — optional extra copy of finished GIFs, if
   `gif_export_path` is set.
+
+Everything in `/data` is included in the app's backups, and is deleted if you
+uninstall the app. The copies in `/media` stay.
 
 ## Installation
 
