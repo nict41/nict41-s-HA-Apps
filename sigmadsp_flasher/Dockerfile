@@ -5,7 +5,8 @@ ENV PYTHONUNBUFFERED=1
 
 # libusb is what pyftdi talks to for the FT232H dongle; the rest is a plain
 # Python runtime.
-RUN apk add --no-cache python3 py3-pip libusb
+# Pick up security fixes the distribution has published since the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache python3 py3-pip libusb
 
 COPY app/requirements.txt /tmp/requirements.txt
 RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt \

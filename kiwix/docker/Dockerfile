@@ -12,7 +12,8 @@ FROM ghcr.io/kiwix/kiwix-tools:3.8.2@sha256:2914a200ff64e0861c82733010eb7583d173
 FROM alpine:3.23
 
 COPY --from=kiwix-tools /usr/local/bin/kiwix-serve /usr/local/bin/kiwix-manage /usr/bin/
-RUN apk add --no-cache \
+# Pick up security fixes the distribution has published since the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache \
         python3 \
         py3-pip \
         tzdata \

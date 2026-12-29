@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.3
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 0.10.2
 
 - New icon and logo. Dependency updates: jinja2 3.1.6 (security fixes), APScheduler 3.11.3.

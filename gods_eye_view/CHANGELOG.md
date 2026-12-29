@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7
+
+- Security: the login lockout on port 8037 could be avoided by sending a made-up address with
+  each guess. It now uses the address the connection really came from. Behind a tunnel or
+  reverse proxy, that is the proxy's address, so everyone who comes through it shares one lockout.
+- Security: Vite 6.4.6, ws 8.23.4 and DOMPurify 3.5.2, in place of the versions upstream pins.
+- The build now opens the page and loads all of the app's code, so an update that breaks it
+  fails the build instead of showing a blank page.
+
 ## 0.3.6
 
 - Move to upstream release v0.3.0 (`72eb3fd`, 28 October 2026), from `591f299` (10 October).

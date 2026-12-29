@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.8
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 0.2.7
 
 - New icon and logo. Dependency updates: yt-dlp 2026.10.26, paho-mqtt 2.2.0.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 0.6.5
 
 - Fixed: with **Delete captured frames after building the GIF** turned off, a finished

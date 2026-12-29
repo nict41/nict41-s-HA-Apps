@@ -1,5 +1,5 @@
 name: "SigmaDSP Flasher"
-version: "0.1.0"
+version: "0.1.1"
 slug: "sigmadsp_flasher"
 description: "Flash a self-boot firmware image to an ADAU145x SigmaDSP boot EEPROM over USB or native I2C"
 url: "https://github.com/nict41/nict41-s-HA-Apps/tree/main/sigmadsp_flasher"

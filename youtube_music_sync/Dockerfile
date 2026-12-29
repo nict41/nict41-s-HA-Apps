@@ -4,7 +4,8 @@ FROM ${BUILD_FROM}
 # ffmpeg does the container remux and thumbnail embedding; aria2 is the
 # optional external downloader; mosquitto-clients is unused (MQTT is done in
 # Python via paho) but python3/py3-pip carry the app itself.
-RUN apk add --no-cache \
+# Pick up security fixes the distribution has published since the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache \
         python3 \
         py3-pip \
         ffmpeg \

@@ -26,7 +26,11 @@ RUN mkdir -p "${GEV_HOME}" \
     && wget -qO- "https://codeload.github.com/bilawalsidhu/gods-eye-view/tar.gz/${GEV_COMMIT}" \
         | tar -xz --strip-components=1 -C "${GEV_HOME}" \
     && cd "${GEV_HOME}" \
-    && npm ci --loglevel=error
+    && npm ci --loglevel=error \
+    # Upstream's lockfile pins releases of these with known vulnerabilities; override them.
+    # esbuild stays at Vite 6's own 0.25: 0.27 and 0.28 can't compile Cesium for Vite's
+    # default browser targets, which check-server.mjs below would catch.
+    && npm install --no-save --loglevel=error vite@6.4.6 ws@8.23.4 dompurify@3.5.2
 
 # Pre-bundle Cesium and friends now rather than on the first page load, which
 # would otherwise run esbuild over ~200 MB of dependencies while the user is
@@ -49,6 +53,14 @@ RUN test -f "${GEV_HOME}/vite.config.js" \
     && cd "${GEV_HOME}" \
     && node node_modules/vite/bin/vite.js --help | grep -q -- '-c, --config' \
     && node /opt/gev-ha/check-config.mjs "${GEV_HOME}/vite.config.ha.mjs"
+
+# Vite compiles the app when the page is opened, so load the page once and
+# follow its imports: a dependency that can't compile it fails the build here.
+# The script runs from the checkout so that it imports the app's own Vite.
+RUN cd "${GEV_HOME}" \
+    && cp /opt/gev-ha/check-server.mjs check-server.mjs \
+    && node check-server.mjs "${GEV_HOME}/vite.config.ha.mjs" \
+    && rm check-server.mjs
 
 RUN chmod a+x \
         /etc/s6-overlay/s6-rc.d/init-gev/run \

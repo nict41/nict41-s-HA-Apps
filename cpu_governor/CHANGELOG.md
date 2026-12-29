@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Security: the app now installs Alpine's latest security updates when it is built, instead of keeping the versions that came with the base image.
+
 ## 1.0.1
 
 - Fix the add-on failing to start with `s6-overlay-suexec: fatal: can only
