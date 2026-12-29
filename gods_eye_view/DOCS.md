@@ -2,165 +2,152 @@
 
 ![God's Eye View logo](https://raw.githubusercontent.com/nict41/nict41-s-HA-Apps/main/gods_eye_view/logo.png)
 
-A real-time intelligence console for planet Earth, running as a Home Assistant
-app: a photorealistic 3D globe with live aircraft, ships, satellites,
-earthquakes, wildfires, traffic and public cameras, a cockpit view for riding
-along with anything you track, and optional voice control.
+A real-time 3D globe in the Home Assistant sidebar, with live aircraft, ships, satellites,
+earthquakes, wildfires, traffic and public cameras. You can ride along with anything you
+track in a cockpit view, and control it by voice.
 
-This packages [bilawalsidhu/gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)
-(MIT). All of the app's own behaviour, data sources and limits are upstream's —
-this app adds the Home Assistant wiring around it.
+This app packages [bilawalsidhu/gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)
+(MIT). The features, data sources and their limits are upstream's.
 
-## Access
+## Contents
 
-The app is reachable two ways, and both serve the same instance:
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Options](#options)
+- [Direct access and login](#direct-access-and-login)
+- [Protecting your keys](#protecting-your-keys)
+- [Storage and backups](#storage-and-backups)
+- [Troubleshooting](#troubleshooting)
+- [About the project](#about-the-project)
+- [Installation](#installation)
 
-- **Sidebar (ingress)** — click **God's Eye View** in the Home Assistant
-  sidebar. Nothing is exposed on your network; access is authenticated by
-  Home Assistant.
-- **Direct** — `http://<your-ha-host>:8037`. Change or remove the port under
-  the app's **Configuration → Network** tab.
+## Requirements
 
-Direct access has no authentication until you give it some. Set `auth_username`
-and `auth_password` and that port gets a login screen; see [Exposing it beyond
-your LAN](#exposing-it-beyond-your-lan). Left unset, anyone who can reach the port can use the app, and
-your provider quota with it.
+- An `amd64` or `aarch64` Home Assistant host with about 500 MB of free disk space for the
+  image, and a few hundred MB of free memory.
+- A device with a reasonable graphics chip to view it on. Your **browser** draws the globe,
+  not Home Assistant.
+- Internet access for the maps and live data.
 
-## Exposing it beyond your LAN
+## Setup
 
-The sidebar is authenticated by Home Assistant. The published port is not, so
-the app can put a login on it: set `auth_username` and `auth_password` and port
-8037 serves a login screen to anyone without a session.
+1. Start the app and open **God's Eye View** in the sidebar. The globe usually appears
+   within 30 seconds.
+2. It works without any keys: you get aircraft, satellites, earthquakes, public cameras,
+   bike-share, terrain and radio.
+3. To add more, set the keys you want in [Options](#options) and restart the app.
 
-The two are separate nginx listeners, not one listener with a check. Ingress
-gets its own unpublished port, so a tunnelled request cannot reach it by
-forging a header, and the sidebar never asks you to sign in twice. Sessions are
-signed cookies (`HttpOnly`, `SameSite=Lax`, and `Secure` when the request
-arrived over HTTPS), last `auth_session_days` days, and are invalidated wholesale
-by changing either credential. Repeated failures from one address back off, from
-one minute up to fifteen.
-
-Leaving both options empty keeps the port open, and the log says so at every
-start.
-
-### What the login does not protect
-
-Your Google Maps key is **embedded in the page by design** — the geocode call is
-made from the browser, so anyone who signs in can read the key out of devtools
-and use it elsewhere. The login stops anonymous use of your quota; it does not
-protect the key itself. Two things do:
-
-- **Restrict the key at Google** to an HTTP referrer matching the hostname you
-  serve from — your tunnel hostname, and your Home Assistant origin if you use
-  the sidebar too. A key restricted this way is useless to anyone who lifts it.
-- **Cap the quota** per API under *APIs & Services → Quotas* in Google Cloud
-  Console. That makes requests fail once you hit the cap rather than bill you.
-
-The same applies to `cesium_ion_token` and `mapillary_client_token`. Every
-other key stays server-side.
-
-`google_maps_server_api_key` exists for exactly this problem: put a second,
-IP-restricted Google key there and the calls made from inside the container
-(place search, the Street View camera fallback) use it, leaving the key in the
-page scoped to tiles and geocoding alone.
-
-If you are already fronting this with Cloudflare, putting Cloudflare Access in
-front of the tunnel is stronger than this login, and free for small numbers of
-users: it authenticates at the edge, so unauthenticated traffic never reaches your
-machine at all. This login is there so the port is never open on its own.
-
-## It works with no keys at all
-
-Start the app and you get a working globe: aircraft, satellites, earthquakes,
-public cameras, bike-share, terrain, radio. Keys are upgrades, each unlocking
-one more layer. Every option below is optional and free-tier unless marked
-metered.
+> [!IMPORTANT]
+> The app also listens on port `8037`, with no login until you set one. Either
+> [add a login](#direct-access-and-login), or clear the port under **Configuration →
+> Network** if you only use the sidebar.
 
 ## Options
 
-| Option | Unlocks | Where to get it |
+Every option is optional. Restart the app after changing one.
+
+### Data sources
+
+| Option | Adds | Get it from |
 |---|---|---|
-| `cesium_ion_token` | Google photorealistic 3D tiles and world terrain | [Cesium ion](https://ion.cesium.com/tokens) — free for personal use |
-| `google_maps_api_key` | Direct 3D tiles and place search (**metered**) | [Google Maps Platform](https://developers.google.com/maps/documentation/tile/get-api-key) |
-| `google_maps_server_api_key` | Optional second Google key for the server-side calls, so the browser-exposed one can stay narrow | same place — see above |
-| `mapillary_client_token` | The Street Level layer: street-level photos and 360s on the globe | [Mapillary](https://www.mapillary.com/dashboard/developers) — free |
-| `openai_api_key` | Voice control and the AI HUD (**metered**, roughly $0.01–0.05 per minute of speech) | [OpenAI](https://platform.openai.com/api-keys) |
-| `aisstream_api_key` | Live ship positions worldwide | [AISStream](https://aisstream.io) — free |
-| `firms_map_key` | Live active-fire detections | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/) — free |
-| `tomtom_api_key` | Live traffic flow | [TomTom](https://developer.tomtom.com) — free tier |
-| `ll2_api_token` | Higher rate limits on rocket launch data | [Launch Library 2](https://thespacedevs.com) — optional |
-| `opensky_client_id` + `opensky_client_secret` | Higher-rate aircraft polling | [OpenSky](https://opensky-network.org) — free |
-| `extra_env` | Anything else upstream's `.env.example` documents | see below |
-| `client_diagnostics` | Browser-side errors and stalls in the app log (on by default) | — |
-| `auth_username` + `auth_password` | A login screen on the published port; leave empty to keep it open | — |
-| `auth_session_days` | How long a login lasts (default 7) | — |
+| `cesium_ion_token` | Photorealistic 3D cities and detailed terrain | [Cesium ion](https://ion.cesium.com/tokens), free for personal use |
+| `google_maps_api_key` | Direct 3D tiles and place search | [Google Maps Platform](https://developers.google.com/maps/documentation/tile/get-api-key), **charged by use** |
+| `google_maps_server_api_key` | A second Google key for calls the app makes itself. See [Protecting your keys](#protecting-your-keys) | As above |
+| `mapillary_client_token` | Street-level photos | [Mapillary](https://www.mapillary.com/dashboard/developers), free |
+| `openai_api_key` | Voice control and AI descriptions | [OpenAI](https://platform.openai.com/api-keys), **charged by use** |
+| `aisstream_api_key` | Live ships worldwide | [AISStream](https://aisstream.io), free |
+| `firms_map_key` | Active fires | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/), free |
+| `tomtom_api_key` | Live traffic | [TomTom](https://developer.tomtom.com), with a free allowance |
+| `ll2_api_token` | More frequent rocket launch updates | [Launch Library 2](https://thespacedevs.com) |
+| `opensky_client_id` and `opensky_client_secret` | More frequent aircraft updates. Set both. | [OpenSky](https://opensky-network.org), free |
 
-Setting both OpenSky values also switches the app to OAuth automatically.
+### App settings
 
-### `extra_env`
+| Option | Default | Description |
+|---|---|---|
+| `auth_username` and `auth_password` | _(blank)_ | Login for port `8037`. Set both. |
+| `auth_session_days` | `7` | How many days a login lasts (1-365). |
+| `client_diagnostics` | `true` | Report loading problems from your browser in the app's log. |
+| `extra_env` | _(none)_ | More of upstream's settings, as `NAME=value`. See below. |
 
-Upstream supports around thirty further environment variables — voice model and
-voice selection, CCTV source lists, per-provider rate limits, the TomTom daily
-tile budget, AIS bounding boxes. Any of them can be set here as `NAME=value`
-strings:
+### More settings with `extra_env`
+
+Upstream has about thirty more settings, listed in its
+[`.env.example`](https://github.com/bilawalsidhu/gods-eye-view/blob/main/.env.example).
+Add any of them like this:
 
 ```yaml
 extra_env:
   - OPENAI_REALTIME_VOICE=marin
-  - OPENAI_REALTIME_MODEL=gpt-realtime-2
   - TOMTOM_DAILY_TILE_BUDGET=2000
   - CCTV_MAX_SOURCES=400
-  - CCTV_VEGVESEN_ENABLED=0
 ```
 
-Upstream sets some limits by default, which you can change here:
+These are useful for controlling cost:
 
-| Variable | Default | Limits |
+| Variable | Default | What it limits |
 |---|---|---|
-| `GEV_RATELIMIT_OPENAI_PER_MIN` | 30 | OpenAI requests per minute for each client. `0` removes the limit. |
-| `GEV_RATELIMIT_GOOGLE_PER_MIN` | 120 | Google Places requests per minute for each client. `0` removes the limit. |
-| `TOMTOM_DAILY_TILE_BUDGET` | 6000 | Traffic tiles a day, which keeps a month inside TomTom's free allowance. |
+| `GEV_RATELIMIT_OPENAI_PER_MIN` | `30` | OpenAI requests per minute from each viewer. `0` removes the limit. |
+| `GEV_RATELIMIT_GOOGLE_PER_MIN` | `120` | Google Places requests per minute from each viewer. `0` removes the limit. |
+| `TOMTOM_DAILY_TILE_BUDGET` | `6000` | Traffic tiles a day, to stay within TomTom's free allowance. |
 
-Each group of public cameras also has its own `CCTV_*_ENABLED` and
-`CCTV_*_MAX_SOURCES`.
+Each group of public cameras also has `CCTV_*_ENABLED` and `CCTV_*_MAX_SOURCES` settings.
 
-The full list, with explanations, is in
-[`.env.example`](https://github.com/bilawalsidhu/gods-eye-view/blob/main/.env.example)
-upstream. Restart the app after changing anything.
+### The "POWER UP" panel
 
-## The in-app "POWER UP" panel
+The globe has its own panel for keys. It is read-only here, and shows your keys as
+*externally managed*. Set them on the app's **Configuration** tab instead, so that nobody
+who opens the page can change them.
 
-The app has its own Provider Settings panel for pasting keys. In this app it is
-**read-only**: keys you set in the app options show up there as *externally
-managed*, which is the same state upstream uses for launcher-managed installs.
+## Direct access and login
 
-That is deliberate: a writable credential form on port 8037 would be writable
-by anything that can reach the port. Manage keys in **Configuration → Options**
-instead — they are stored by Home Assistant like any other app secret.
+The sidebar is protected by your Home Assistant login. The app is also at
+`http://<Home Assistant address>:8037`, which is open to anyone who can reach it until you
+set `auth_username` and `auth_password`.
 
-Keys the panel did manage to save before (or that you place there yourself) live
-in `/data/.env` inside the app and survive restarts and updates. An app option
-always wins over a value in that file.
+- Sessions last `auth_session_days`. Changing the username or password signs everyone out.
+- After five wrong attempts from one address, it has to wait: a minute at first, and up to
+  15 minutes.
+- The sidebar never asks for this login.
 
-## Resource use
+To use it away from home, put a tunnel or a reverse proxy with HTTPS in front of port
+`8037`, and set the login first. With Cloudflare, a Cloudflare Access policy is stronger,
+because strangers never reach your machine at all. Use both if you can.
 
-This runs upstream's Vite dev server, because every live-data proxy the app
-depends on — OpenSky, CelesTrak, CCTV, FIRMS, TomTom, Overpass, GBFS, adsb.lol,
-terrain — is registered as dev-server middleware. A production build would drop
-them.
+## Protecting your keys
 
-Practical effects: the image lands around half a gigabyte, mostly Cesium. The
-build installs roughly 250 MB of dependencies — seconds on a fast x86 machine,
-a few minutes on a Pi with slow storage — and none of it compiles, so there is
-no long native build stage. The server then idles at a few hundred MB of RAM.
+Some keys are part of the page, because your browser uses them itself:
+`google_maps_api_key`, `cesium_ion_token` and `mapillary_client_token`. Anyone who can open
+the page can copy them, even with a login. All the other keys stay in the app.
 
-The globe itself is rendered by your **browser**, not by Home Assistant, so the
-machine you view it on needs the GPU, not the one running Home Assistant.
+For a Google key, which can cost you money:
 
-## When it will not load
+1. In Google Cloud, **restrict the key** to the addresses you open the app from, as HTTP
+   referrers. It is then no use elsewhere.
+2. **Set a quota** for each API under **APIs & Services → Quotas**, so requests stop at
+   the limit instead of adding to your bill.
+3. Put a second key, restricted to your home's IP address, in
+   `google_maps_server_api_key`. The app uses it for place search and Street View, so the
+   first key only needs access to map tiles and geocoding.
 
-The globe runs in your browser, which reports its progress to the app log. Open the app
-**Log** tab and look for `[client]` lines:
+## Storage and backups
+
+Everything is in the app's `/data` folder:
+
+| Path | Contents |
+|---|---|
+| `/data/.env` | Keys saved from inside the globe by older versions. An app option takes priority. |
+| `/data/cache` | Downloaded satellite, fire, traffic and terrain data |
+| `/data/logs` | Voice control logs |
+| `/data/session.key` | Signs login sessions |
+
+All of it, and the options with your keys, is in the app's backups, so keep those private.
+Uninstalling the app deletes it.
+
+## Troubleshooting
+
+**The globe stays on "Initializing systems…".** Your browser reports its progress in the
+app's log. Look for the `[client]` lines:
 
 ```text
 [client] 1.7s  phase: Initializing systems...
@@ -169,77 +156,42 @@ The globe runs in your browser, which reports its progress to the app log. Open 
 [client] 28.6s ready: globe ready after 28.6s
 ```
 
-What to read from them:
+| Line | Meaning |
+|---|---|
+| `phase:` | The step it has reached. The last one shown is where it stopped. |
+| `stalled:` | Repeats every 20 seconds while it waits, and lists the requests still open. |
+| `pending:`, `xhr-failed:`, `fetch-failed:` | A request that never finished. The address shows which service is the problem. |
+| `suppressed:` | More of the same messages from one address. |
+| `ready:` | The globe has loaded, and how long it took. |
 
-- **`phase:`** — which step the splash is on. The last one printed is where it
-  stopped.
-- **`stalled:`** — printed every 20 s while the splash is still up. It lists
-  what is still in flight, and says explicitly when **nothing** is in flight,
-  which means it is waiting on something that is not the network.
-- **`pending:` / `xhr-failed:` / `fetch-failed:`** — individual requests that
-  never came back. The host name is usually the whole diagnosis. Repeats from
-  one host are capped, so a `suppressed:` line means "more of the same".
-- **`ready:`** — how long the globe took.
+A blocked map service isn't enough to stop it: the app tries the next one after about 12
+seconds, and ends with plain terrain.
 
-A normal cold start reaches `ready` in **under 30 seconds**, and it does so
-*even when every map provider is unreachable*: the app falls back Esri → OSM →
-flat terrain on its own, each after roughly a 12-second timeout. So a splash
-that never clears is not explained by blocked map tiles alone.
-
-The log also prints a one-off reachability check at start, which tells you
-whether the app container itself can get out:
+The log also shows whether the app itself can reach the internet:
 
 ```text
 Reachability: Esri basemap OK (HTTP 200)
 Reachability: CelesTrak FAILED — no response within 8s
 ```
 
-Set `client_diagnostics: false` to turn the `[client]` reporting off. Path
-rewriting is unaffected — only the reporting stops.
+**The sidebar panel is blank and the log says it couldn't read the ingress path.** Restart
+the app. If that doesn't help, reinstall it. Port `8037` still works meanwhile.
 
-## Storage
+**Aircraft stop updating.** OpenSky limits requests without an account. Add
+`opensky_client_id` and `opensky_client_secret`.
 
-Everything persistent lives in the app's own `/data`:
+**Voice control does nothing.** It needs `openai_api_key` and permission to use the
+microphone. Browsers only allow the microphone on `https://` pages, so open Home Assistant
+over HTTPS and use the sidebar.
 
-| Path | Contents |
-|---|---|
-| `/data/.env` | keys saved from inside the app |
-| `/data/cache` | CelesTrak, FIRMS, TomTom and terrain response caches |
-| `/data/logs` | voice and realtime debug logs |
+## About the project
 
-All of it, keys included, is in the app's backups. Uninstalling the app deletes it.
-
-## Troubleshooting
-
-**The sidebar panel is blank or stuck on "Initializing systems…"**
-See [When it will not load](#when-it-will-not-load): the `[client]` log lines name what it is
-waiting on.
-
-**The log says it could not read the ingress path**
-The sidebar panel will not work, and the log says so. Direct access on port 8037
-still works. Restart the app; if it persists, reinstall so Supervisor reissues
-the ingress token.
-
-**Aircraft stop updating**
-Keyless OpenSky polling is rate-limited per source IP. Add
-`opensky_client_id` and `opensky_client_secret` for a higher allowance.
-
-**Voice control does nothing**
-It needs `openai_api_key`, and the browser needs microphone permission — which
-browsers only grant on `https://` or `localhost`. Through the sidebar on an
-HTTPS Home Assistant this works; over plain `http://<host>:8037` it will not.
-
-## Development
+Upstream describes this as a client for exploring and learning, not a hardened service. It
+uses only public feeds, and its author rules out features for searching for named people,
+recognising faces or tracking individuals.
 
 [DEVELOPMENT.md](https://github.com/nict41/nict41-s-HA-Apps/blob/main/gods_eye_view/DEVELOPMENT.md)
-explains how the sidebar and direct access share one server.
-
-## Upstream's own boundaries
-
-Upstream states the project does not build features for named-person search,
-face recognition, or tracking individuals, and that it is a client for
-exploration and learning rather than a hardened production service. Both hold
-here. All data comes from public feeds.
+explains how the sidebar and direct access share one server, for anyone changing the app.
 
 ## Installation
 

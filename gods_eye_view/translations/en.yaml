@@ -74,4 +74,4 @@ configuration:
     name: Session length (days)
     description: How long a successful login stays signed in for. Default 7.
 network:
-  8037/tcp: Web interface for direct access, bypassing the sidebar. Unauthenticated — leave it unmapped if Home Assistant is reachable from the internet.
+  8037/tcp: Web interface for direct access, bypassing the sidebar. Open to anyone who can reach it until auth_username and auth_password are set.

@@ -17,13 +17,14 @@ hand.
 - [Dashboard card](#dashboard-card)
 - [Privacy and storage](#privacy-and-storage)
 - [Troubleshooting](#troubleshooting)
+- [Installation](#installation)
 
 ## How it works
 
 1. **Finds.** The app reads recent emails over IMAP. Access is read-only: nothing is
    marked as read, moved or deleted.
 2. **Sorts.** Numbers in emails from AliExpress, eBay, Amazon and Cainiao are tracked
-   straight away. Numbers found by matching a carrier's pattern (UPS, USPS, FedEx, DHL,
+   straight away, as are those from `trusted_senders`. Numbers found by matching a carrier's pattern (UPS, USPS, FedEx, DHL,
    Royal Mail, DPD, Evri, YunExpress and international post) wait under **Needs
    confirmation**, so nothing is tracked on a guess.
 3. **Checks.** With a [tracking provider](#live-status) set up, the app looks up each
@@ -122,7 +123,7 @@ at most once a day for a number with no events, and gives up after a few attempt
 | **Archived** | Archived and dismissed parcels, which you can delete |
 
 Click a count at the top, or a section's heading, to collapse it. Click a parcel to see
-its full tracking history, a link to the carrier, and when it was found.
+its full tracking history, a link to track it on Track123's website, and when it was found.
 
 You can do the following from a parcel's card or its **⋮** menu:
 
@@ -194,6 +195,11 @@ port `8000` a number under **Network** in the app's configuration, as it is off 
 default. It works on your home network, and browsers block it if you open Home Assistant
 over `https://`.
 
+> [!WARNING]
+> Port `8000` has no login. Anyone on your network can open the whole dashboard there,
+> including your parcels and the emails they came from. Leave it off unless you need it,
+> and never forward it to the internet.
+
 ### If `/local/` doesn't work
 
 You can load the card from the app's port instead, on your home network only. Turn the port
@@ -221,6 +227,10 @@ by hand, or raise `dismiss_unconfirmed_after_days`.
 
 **A parcel's status never changes.** Open **View API diagnostics** to see what the
 provider answered. You may have used up your allowance.
+
+**Emails from a retailer always need confirmation.** Only the retailers' main domains are
+recognised, such as `amazon.com`, `amazon.co.uk` and `ebay.de`. Add others, for example
+`amazon.de`, to `trusted_senders`.
 
 **The mailbox won't connect.** Check that IMAP is turned on, and that you used an app
 password.
