@@ -83,17 +83,24 @@ jobs:
       # requests read the cache main wrote; each app and arch has its own.
       - uses: crazy-max/ghaction-github-runtime@v4
 
-      # The same two build args the Supervisor passes when it builds an app
-      # on the machine it's installed on, with BUILD_FROM taken from the
-      # app's own build.yaml - so this proves the real install-time build.
+      # The same build args the Supervisor passes when it builds an app on the
+      # machine it's installed on, so this proves the real install-time build.
+      # BUILD_FROM comes from the app's build.yaml; an app without one names its
+      # base image in the Dockerfile. BUILD_VERSION is the app's version, which
+      # immich_ml uses to pick its upstream image.
       - name: Build ${{ matrix.app }} for ${{ matrix.arch }}
         run: |
-          build_from=$(yq -r '.build_from.${{ matrix.arch }}' "${{ matrix.app }}/build.yaml")
-          echo "Building ${{ matrix.app }} for ${{ matrix.arch }} from ${build_from}"
+          args=()
+          if [ -f "${{ matrix.app }}/build.yaml" ]; then
+            build_from=$(yq -r '.build_from.${{ matrix.arch }}' "${{ matrix.app }}/build.yaml")
+            args+=(--build-arg "BUILD_FROM=${build_from}")
+          fi
+          echo "Building ${{ matrix.app }} for ${{ matrix.arch }}" "${args[@]}"
           docker buildx build \
             --platform ${{ matrix.platform }} \
-            --build-arg BUILD_FROM="${build_from}" \
+            "${args[@]}" \
             --build-arg BUILD_ARCH=${{ matrix.arch }} \
+            --build-arg "BUILD_VERSION=$(yq -r '.version' "${{ matrix.app }}/config.yaml")" \
             --output type=cacheonly \
             --cache-from type=gha,scope=${{ matrix.app }}-${{ matrix.arch }} \
             --cache-to type=gha,mode=min,scope=${{ matrix.app }}-${{ matrix.arch }},ignore-error=true \

@@ -27,6 +27,9 @@ jobs:
       - name: Test the change selector
         run: bash .github/scripts/test-select-matrix.sh
 
+      - name: Check that every app is built and tested
+        run: python3 .github/scripts/check_matrix.py
+
       - id: select
         name: Work out which apps changed
         env:
