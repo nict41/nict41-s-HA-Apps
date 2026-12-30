@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4
+
+- Security: axios 1.21.1 and parse5 8.1.1, in place of the versions Pingvin Share X 2.3.0
+  ships. Both old versions had a flaw that could crash the web server.
+
 ## 1.1.3
 
 - Security: move to smp46/pingvin-share-x:v2.3.0 (was v2.1.1). It fixes a high-severity flaw that let anyone with the link to an anonymous share replace or delete its files (only possible with "allow unauthenticated shares" on, which is off by default) and an upload-overwrite flaw on S3 storage.
