@@ -4,7 +4,7 @@ ARG BUILD_FROM=ghcr.io/home-assistant/base:3.23
 # GHCR (the same static binaries as their download.kiwix.org tarballs, which
 # are served by a mirror that manages only tens of KB/s). Pinned by digest;
 # to upgrade, change the tag and digest here and in docker/Dockerfile.
-FROM ghcr.io/kiwix/kiwix-tools:3.8.2@sha256:2914a200ff64e0861c82733010eb7583d17334dde4d7248b9d9aa7b2f7b5a36d AS kiwix-tools
+FROM ghcr.io/kiwix/kiwix-tools:4.0.0@sha256:96585af44d68af5b845b72556703827500f1badd438bec2ccf4981df97ca59c3 AS kiwix-tools
 
 FROM ${BUILD_FROM}
 
