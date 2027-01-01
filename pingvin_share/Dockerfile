@@ -2,7 +2,7 @@
 # vulnerabilities (axios 1.20.0, parse5 7.3.0). The two hast-util packages use
 # parse5's internals, so they have to move to parse5 8 together with it.
 # Remove this stage once the image below carries these versions or newer.
-FROM node:24-alpine AS fixed-packages
+FROM node:26-alpine AS fixed-packages
 WORKDIR /fix
 RUN echo '{"private":true}' > package.json \
     && npm install --ignore-scripts --no-audit --no-fund --install-strategy=nested \
