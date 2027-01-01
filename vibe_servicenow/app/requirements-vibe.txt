@@ -1,1 +1,1 @@
-mistral-vibe==3.2.3
+mistral-vibe==3.2.9
